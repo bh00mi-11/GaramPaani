@@ -7,7 +7,7 @@ const slotLabel = id => {const s=plan?.slots.find(s=>s.id===id);return s?time(s.
 let hostelId='boys', hostel=null, role='student', selectedId='';
 let plan=null, version=0, published=null, preview=null, busy=false, dirty=true, advisor=null, suggestions=null;
 const drafts = new Map();
-let endpoint=window.GARAM_PANI_API_URL||'/api', token='';
+let endpoint=window.GARAM_PANI_API_URL||'/api', token='',demoToken='';
 $('endpoint').value=endpoint;
 const nameOf=id=>id===hostel?.student.id?hostel.student.name:id;
 function notice(msg,error=false){$('notice').textContent=msg;$('notice').classList.toggle('error',error);}
@@ -15,7 +15,7 @@ function resetState(){hostel=null;plan=null;version=0;published=null;preview=nul
 function markDirty(){dirty=true;advisor=null;suggestions=null;render();notice('Inputs changed. Optimise to preview the updated roster.');}
 function payload(){return {plan,base_version:version};}
 async function api(path,method='GET',body=null){
-  const response=await fetch(endpoint+'/hostels/'+hostelId+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const response=await fetch(endpoint+'/hostels/'+hostelId+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:demoToken?{Authorization:'Demo '+demoToken}:{})},...(body?{body:JSON.stringify(body)}:{})});
   let data;
   try{data=await response.json();}catch{throw Error('Unable to read the API response. Check the backend connection.');}
   if(!response.ok)throw Error(data.error||'Request failed ('+response.status+')');
@@ -122,7 +122,7 @@ $('connection').addEventListener('submit',e=>{
   e.preventDefault();let url=$('endpoint').value.trim().replace(/\/$/,'');
   try{if(url!='/api'){const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();}}
   catch{notice('Enter /api locally or the HTTPS AWS API endpoint.',true);return;}
-  endpoint=url;token=$('token').value;drafts.clear();resetState();$('connectionState').textContent='· Connecting';renderControls();
+  endpoint=url;token=$('token').value;demoToken='';drafts.clear();resetState();$('connectionState').textContent='· Connecting';renderControls();
   run(async()=>{await loadDemo();$('connectionDetails').open=false;});
 });
 $('reload').addEventListener('click',()=>run(()=>loadDemo(true)));
@@ -156,4 +156,24 @@ $('studentStatus').addEventListener('click',e=>{
   if(e.target.id==='findAlt')run(async()=>{const id=selectedId;const d=await api('/rosters/alternatives','POST',{...payload(),student_id:id});suggestions={id,options:d.options};renderStudent();notice('Alternative windows tested. Nothing has been changed.');});
   else if(e.target.dataset.alternative!==undefined)run(async()=>{const o=suggestions.options[+e.target.dataset.alternative],r=plan.requests.find(r=>r.id===suggestions.id);r.start=o.start;r.end=o.end;markDirty();await optimise();});
 });
-run(async()=>{try{await loadDemo();}catch(e){$('connectionDetails').open=true;$('connectionState').textContent='· Not connected';throw e;}});
+async function startPublicDemo(reset=false){
+  if(reset){sessionStorage.removeItem('garam-demo');drafts.clear();resetState();}
+  token='';
+  if(endpoint!='/api'){
+    let saved;
+    try{saved=JSON.parse(sessionStorage.getItem('garam-demo')||'null');}catch{}
+    if(!saved||saved.endpoint!==endpoint||saved.expires<=Date.now()+5000){
+      const res=await fetch(endpoint+'/demo-session',{method:'POST'});
+      if(!res.ok)throw Error('Unable to start public demo. Please retry.');
+      const data=await res.json();
+      saved={token:data.token,endpoint,expires:Date.now()+data.expires_in*1000};
+      sessionStorage.setItem('garam-demo',JSON.stringify(saved));
+    }
+    demoToken=saved.token;
+  }
+  await loadDemo();
+  $('connectionDetails').open=false;
+}
+$('resetDemo')?.addEventListener('click',()=>run(()=>startPublicDemo(true)));
+run(async()=>{try{await startPublicDemo();}catch(e){$('connectionState').textContent='· Not connected';throw e;}});
+
