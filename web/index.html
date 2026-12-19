@@ -23,7 +23,8 @@
         <button class="hostel-button" data-hostel="girls" aria-pressed="false"><span class="hostel-icon">B</span><span><strong>Girls’ Hostel</strong><small>Block B · Bhoomi</small></span></button>
       </div>
     </section>
-    <details class="connect" id="connectionDetails"><summary>Backend connection <span id="connectionState">· Connecting</span></summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
+    <button id="resetDemo" class="secondary" type="button">Reset demo session</button>
+    <details class="connect" id="connectionDetails" hidden><summary>Backend connection <span id="connectionState">· Connecting</span></summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
     <p id="notice" role="status" aria-live="polite" class="notice">Loading synthetic demo…</p>
 
     <section id="studentHome" hidden>
@@ -55,3 +56,4 @@
   <script src="app.js" defer></script>
 </body>
 </html>
+
