@@ -75,18 +75,36 @@ Measured results on **synthetic** inputs only, from `benchmark_results.json` (se
 
 Fairness memory reduces worst-case repeated exclusion on this sequence, but does not improve the >2-day metric compared with exact allocation without memory. Do not claim universal fairness improvement. The exam-change example ties full exact rebuild at one disruption; the objective protects stable assignments, but not every case improves them. Tests and simulations are not a hostel pilot.
 
-## AWS deployment (not yet deployed)
+## Live AWS preview
 
-Includes a proposed SAM template for Python 3.12 Lambda, HTTP API and DynamoDB, plus Amplify Hosting build configuration for the static client. AWS deployment and IAM/runtime behaviour have not yet been verified. A real AWS account and authorised deployment are required. Do not set public frontend variables containing secrets.
+[Open GaramPaani](https://preview.d13cmp6d86nrzu.amplifyapp.com) (Mumbai, ap-south-1).
 
-1. Create/attach the Amplify Hosting application to this repository (the build specification serves `web/`). Obtain the assigned HTTPS frontend origin.
-2. Install AWS CLI and AWS SAM CLI locally, configure authorised credentials, and select the intended region.
-3. Generate a random coordinator token and keep it private. Run `sam build` then `sam deploy --guided`, using the exact HTTPS frontend origin and the token as stack parameters. The token is a demo-only shared secret, held in the Lambda environment; production should use proper identity and least-privilege roles.
-4. Open the Amplify site, expand **Backend connection**, paste the stack's API URL and coordinator token, then connect. Token is held in browser memory only. Optionally configure the Amplify build environment variable `GARAM_PANI_API_URL` with the **public API URL only** and trigger a rebuild. The build script generates `web/config.js`; never put the coordinator token in Amplify build variables or commit it.
-5. Run the read-only cloud connection/preview check: `python scripts/smoke_aws.py --url https://YOUR_API_ID.execute-api.YOUR_REGION.amazonaws.com` (prompts privately for the token). Then approve through the UI and verify both hostel-scoped `GET /rosters/current` responses independently.
-6. Confirm actual AWS deployment and end-to-end operation before claiming AWS usage in the submission. Remove the test stack when no longer needed.
+**Deployment:** the tested application at Git revision `9dd114b` runs on an Amplify Hosting preview branch, API Gateway HTTP API, Python 3.12 Lambda, and DynamoDB. Amplify reported successful deployment and verification. This is a manual static deployment from the repository files, not automatic GitHub CI/CD.
 
-The same Lambda handles both hostels. DynamoDB stores `pk=hostel#boys` and `pk=hostel#girls` separately with independent conditional versions. No schema change is needed from the initial template. Only GetItem/PutItem permissions on the roster table are requested by the SAM function. AWS CLI, SAM validation/deployment, and live DynamoDB were not available in the build environment; YAML syntax was checked locally, not cloud provisioning.
+**Access:** the site already knows its public API URL. Open **Backend connection**, enter the demo coordinator token, and Connect. The owner can retrieve the token using the `CoordinatorSecretArn` output of the `garampaani-winter-hacks` CloudFormation stack in Secrets Manager. Never publish the token to GitHub, frontend build variables, or a public video.
+
+### Live cloud verification (19 December 2026)
+
+The actual HTTPS API returned the expected results:
+- Invalid/no token: 401; expected CORS origin accepted; backend reported `DynamoStore`.
+- Boys: 9/9 served with Aadi (F1) assigned 06:15–06:30. Published boys' roster version 1.
+- Girls: 9/11 served and Bhoomi (E5) waitlisted. Tested an alternative (+15 minutes, zero existing moves) and the capacity advisor (+1 early service position = one more resident served). Girls' roster was left unpublished (version 0) for the demo.
+- Reading girls' current roster after publishing boys confirmed separate state. Reusing a stale boys' base version returned 409.
+- Amplify served the deployed HTML/JS/CSS byte-for-byte and its public API configuration returned HTTP 200.
+- Local unit tests remain passing. The cloud smoke checks exercise HTTPS and DynamoDB; full browser visual testing has not yet been completed.
+
+### Deploy or redeploy
+
+The SAM template defines a generated Secret, HTTP API, one Python Lambda, DynamoDB table, and seven-day Lambda log retention. It limits CORS to the selected HTTPS frontend origin, throttles requests, and grants the function only the roster table GetItem/PutItem operations. The generated coordinator credential is managed in Secrets Manager and resolved into the Lambda environment at deployment. This token is demo-only, not real user authentication.
+
+1. Create an Amplify Hosting app and preview branch. Either connect the repository and use `amplify.yml`, or use manual static hosting; obtain the exact HTTPS origin.
+2. Install AWS CLI and AWS SAM CLI locally, authenticate with authorised temporary credentials, and choose a region.
+3. Run `sam build`, then `sam deploy --guided` with the intended stack name and exact `FrontendOrigin`. The SAM deployment packages the Lambda source into S3. The template creates the secret; do not paste tokens as plaintext parameters.
+4. Read `ApiUrl` and `CoordinatorSecretArn` from the stack outputs. With Git-connected Amplify, set `GARAM_PANI_API_URL` to the **public API URL only** and rebuild. For a manual deploy, run `GARAM_PANI_API_URL=https://YOUR_API_ID.execute-api.YOUR_REGION.amazonaws.com node scripts/configure-web.cjs`, zip the contents of `web/` (not the directory itself), and upload to the preview branch. Never commit a deployment-specific generated config or a credential.
+5. Run the read-only check: `python scripts/smoke_aws.py --url https://YOUR_API_ID.execute-api.YOUR_REGION.amazonaws.com` (prompts privately for the token). Verify approval and hostel isolation using the synthetic demo.
+6. Review resource costs and account credits. Remove the demo when no longer required. The DynamoDB table has explicit Retain policies so delete it separately only after confirming you no longer need its records; the manually created Amplify app and artifact bucket also require separate cleanup. Secrets Manager, storage, API requests and hosting can consume credits or incur charges depending on account plan and usage.
+
+The same Lambda handles both hostels. DynamoDB stores `pk=hostel#boys` and `pk=hostel#girls` with independent conditional versions. The actual CloudFormation deployment used the SAM template with `CodeUri` pointing to the packaged original Lambda files in a private S3 artifact bucket. CloudFormation template validation, change-set creation and successful stack provisioning were verified. Local cfn-lint/cfn-guard were not available.
 
 ## Evidence and limits
 
