@@ -6,6 +6,9 @@ import hmac
 import json
 import os
 import threading
+import time
+import secrets
+import hashlib
 from datetime import datetime, timezone
 
 from .demo import HOSTELS, hostel_fixture
@@ -52,6 +55,8 @@ class DynamoStore:
     def write(self, hostel_id, expected, record):
         from botocore.exceptions import ClientError
         kwargs = {"Item": {"pk": "hostel#" + hostel_id, "version": record["version"], "payload": json.dumps(record)}}
+        if hostel_id.startswith("demo#"):
+            kwargs["Item"]["expires_at"] = int(hostel_id.split("#")[1])
         if expected == 0:
             kwargs["ConditionExpression"] = "attribute_not_exists(pk)"
         else:
@@ -135,6 +140,63 @@ def dispatch(method, path, body, headers, store, *, token=None):
         return 409, {"error": str(exc)}
 
 
+DEMO_LIFETIME = 6 * 60 * 60
+
+
+class DemoStore:
+    """Use a signed session namespace, never the coordinator's record keys."""
+    def __init__(self, store, namespace):
+        self.store = store
+        self.namespace = namespace
+
+    def read(self, hostel_id):
+        return self.store.read(self.namespace + "#" + hostel_id)
+
+    def write(self, hostel_id, expected, record):
+        self.store.write(self.namespace + "#" + hostel_id, expected, record)
+
+
+def _demo_signature(payload, key):
+    return hmac.new(key.encode(), ("garampaani-demo:" + payload).encode(), hashlib.sha256).hexdigest()
+
+
+def issue_demo(key):
+    payload = str(int(time.time()) + DEMO_LIFETIME) + "." + secrets.token_hex(16)
+    return payload + "." + _demo_signature(payload, key)
+
+
+def demo_namespace(value, key):
+    try:
+        expires, nonce, signature = value.split(".")
+        if len(nonce) != 32 or any(c not in "0123456789abcdef" for c in nonce):
+            return None
+        if not expires.isascii() or not expires.isdigit() or len(expires) > 12:
+            return None
+        if int(expires) <= int(time.time()):
+            return None
+        if not hmac.compare_digest(signature, _demo_signature(expires + "." + nonce, key)):
+            return None
+        return "demo#" + expires + "#" + nonce
+    except (ValueError, TypeError):
+        return None
+
+
+def route_request(method, path, body, headers, store, key):
+    if method == "POST" and path == "/demo-session":
+        return 200, {"token": issue_demo(key), "expires_in": DEMO_LIFETIME}
+    auth = headers.get("authorization", "")
+    if auth.startswith("Demo "):
+        namespace = demo_namespace(auth[5:], key)
+        if namespace is None:
+            return 401, {"error": "Demo session expired or invalid. Reset the demo."}
+        if isinstance(body, dict) and isinstance(body.get("plan"), dict):
+            plan = body["plan"]
+            if any(isinstance(plan.get(k), list) and len(plan[k]) > 40 for k in ("slots", "requests")):
+                return 400, {"error": "Public demo supports up to 40 slots and residents."}
+        return dispatch(method, path, body, headers, DemoStore(store, namespace))
+    return dispatch(method, path, body, headers, store, token=key)
+
+
 _STORE = None
 
 def handler(event, context):
@@ -156,6 +218,7 @@ def handler(event, context):
     method = event["requestContext"]["http"]["method"]
     path = event.get("rawPath", "/")
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-    status, payload = dispatch(method, path, body, headers, _STORE, token=os.environ["WARDEN_TOKEN"])
+    status, payload = route_request(method, path, body, headers, _STORE, os.environ["WARDEN_TOKEN"])
     return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
             "body": json.dumps(payload, ensure_ascii=False)}
+
