@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Garam Pani synthetic demo API on AWS
+Parameters:
+  WardenToken:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Random coordinator token, never commit it.
+  FrontendOrigin:
+    Type: String
+    Description: Exact HTTPS origin of the Amplify deployment (no trailing slash).
+Resources:
+  Rosters:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+  Engine:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: garam_pani.api.handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 29
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Rosters
+          WARDEN_TOKEN: !Ref WardenToken
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Rosters
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /{proxy+}
+            Method: GET
+        Post:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /{proxy+}
+            Method: POST
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint for the web client
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"

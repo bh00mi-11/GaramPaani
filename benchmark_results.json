@@ -1,0 +1,60 @@
+{
+  "synthetic": true,
+  "seed": 2026,
+  "example": {
+    "fcfs_served": 6,
+    "exact_served": 9,
+    "requests": 11,
+    "bottleneck_deficit": 2,
+    "repaired_served": 10,
+    "minimal_disruption_movements": 1,
+    "full_rebuild_movements": 1
+  },
+  "seven_day_experiment": {
+    "FCFS": {
+      "daily_served": [
+        22,
+        21,
+        22,
+        22,
+        22,
+        21,
+        22
+      ],
+      "assigned_requests": 152,
+      "total_requests": 280,
+      "students_waitlisted_more_than_twice": 18,
+      "max_missed_days": 7
+    },
+    "Exact without memory": {
+      "daily_served": [
+        26,
+        25,
+        26,
+        26,
+        26,
+        25,
+        26
+      ],
+      "assigned_requests": 180,
+      "total_requests": 280,
+      "students_waitlisted_more_than_twice": 14,
+      "max_missed_days": 7
+    },
+    "Garam Pani": {
+      "daily_served": [
+        26,
+        25,
+        26,
+        26,
+        26,
+        25,
+        26
+      ],
+      "assigned_requests": 180,
+      "total_requests": 280,
+      "students_waitlisted_more_than_twice": 18,
+      "max_missed_days": 5
+    }
+  }
+}

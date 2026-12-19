@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Garam Pani | Morning roster</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top"><div class="brand"><span class="mark" aria-hidden="true">♨</span><div><strong>garam pani<span class="dot">.</span></strong><small>Shared hot-water access</small></div></div><span id="version" class="status">Unpublished</span></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">WARDEN WORKSPACE</p><h1>Make the morning<br>work for everyone.</h1><p class="muted">Allocate limited service, understand the shortage, and repair the roster when plans change.</p></div><div class="actions"><button id="reload" class="secondary">Load synthetic example</button><button id="preview" class="primary">Optimise roster</button></div></section>
+    <details class="connect"><summary>Backend connection</summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
+    <p id="notice" role="status" aria-live="polite" class="notice">Loading synthetic demo…</p>
+    <div id="workspace" hidden>
+      <section class="metrics" id="metrics" aria-label="Allocation outcomes"></section>
+      <div class="columns">
+        <section class="panel roster"><div class="panel-head"><div><h2>Morning allocation</h2><p class="muted">15-minute service positions</p></div><span class="pill" id="planState">Preview</span></div><div id="roster"></div><div class="panel-foot"><button id="approve" class="primary">Approve & publish</button><button id="exam" class="secondary">Simulate exam change</button></div></section>
+        <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Compatibility bottlenecks</p></div></div><div id="bottlenecks"></div><h3>Capacity advisor</h3><p class="muted compact">Try one extra approved service position per period.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
+      </div>
+      <section class="panel student"><div class="panel-head"><div><h2>Student view</h2><p class="muted">Choose a resident to see their own assignment and alternatives.</p></div><label class="select-label">Resident<select id="studentPicker"></select></label></div><div id="studentStatus"></div></section>
+      <section class="panel requests"><div class="panel-head"><div><h2>Request & capacity editor</h2><p class="muted">Synthetic inputs only. Changes require a new preview.</p></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Available from</th><th>Available until</th><th>Past waitlists (7 days)</th><th></th></tr></thead><tbody id="requestRows"></tbody></table></div><form id="addRequest" class="add-form"><label>Student ID<input id="newId" required maxlength="64" placeholder="e.g. R12"></label><label>From<input id="newStart" type="time" value="06:00" required></label><label>Until<input id="newEnd" type="time" value="06:45" required></label><button class="secondary" type="submit">Add request</button></form></section>
+    </div>
+  </main>
+  <footer>Garam Pani · Synthetic scheduling demo · No physical equipment control or energy-saving claim</footer>
+  <script src="app.js" defer></script>
+</body>
+</html>
