@@ -81,7 +81,7 @@ Fairness memory reduces worst-case repeated exclusion on this sequence, but does
 
 **Deployment:** the tested application at Git revision `9dd114b` runs on an Amplify Hosting preview branch, API Gateway HTTP API, Python 3.12 Lambda, and DynamoDB. Amplify reported successful deployment and verification. This is a manual static deployment from the repository files, not automatic GitHub CI/CD.
 
-**Access:** the site already knows its public API URL. Open **Backend connection**, enter the demo coordinator token, and Connect. The owner can retrieve the token using the `CoordinatorSecretArn` output of the `garampaani-winter-hacks` CloudFormation stack in Secrets Manager. Never publish the token to GitHub, frontend build variables, or a public video.
+**Access:** the public AWS preview automatically starts a six-hour synthetic demo session without requiring the coordinator token. Each session has separate DynamoDB keys for each hostel; the browser keeps the signed demo token in session storage. Reset demo session starts a new isolated session, leaving old session records to DynamoDB TTL cleanup. The shared coordinator API still requires its private bearer token. Never enter actual student information or expose the coordinator credential. Public demo sessions are rate-limited by the existing API Gateway settings and limited to 40 slots and residents per request.
 
 ### Live cloud verification (19 December 2026)
 
@@ -111,3 +111,4 @@ The same Lambda handles both hostels. DynamoDB stores `pk=hostel#boys` and `pk=h
 Indian hostel hot-water access issues are reported in [Times of India](https://timesofindia.indiatimes.com/city/indore/hostels-set-bizzarre-rules/articleshow/56701598.cms) and [Punekar News](https://www.punekarnews.in/pune-university-girls-hostel-students-demand-action-over-irregular-water-and-electricity-supply/). The [LPU residential services page](https://dev.lpu.in/student-services/residence.php) describes winter geyser operating hours. These sources do not establish product adoption or quantify scheduling-specific losses.
 
 The MVP has one synthetic planning session per hostel, equal-duration service positions, manual capacity approval and future-slot repair. It does not yet model physical reheating, live attendance, recurring dates automatically, real student access control, or a complete audit history. No underlying scheduling algorithm is claimed to be novel.
+
