@@ -17,7 +17,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("POST")
     def handle_request(self, method):
         path = urlsplit(self.path).path
-        if method == "GET" and path in ("/", "/index.html", "/style.css", "/app.js"):
+        if method == "GET" and path in ("/", "/index.html", "/style.css", "/app.js", "/config.js"):
             p = ROOT / ("index.html" if path == "/" else path[1:])
             data = p.read_bytes()
             self.send_response(200)

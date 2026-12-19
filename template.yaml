@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Garam Pani synthetic demo API on AWS
+Description: Garam Pani two-hostel synthetic demo API on AWS
 Parameters:
   WardenToken:
     Type: String
@@ -47,8 +47,12 @@ Resources:
           TABLE_NAME: !Ref Rosters
           WARDEN_TOKEN: !Ref WardenToken
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref Rosters
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt Rosters.Arn
       Events:
         Get:
           Type: HttpApi

@@ -3,7 +3,7 @@ frontend:
   phases:
     build:
       commands:
-        - echo "Garam Pani static web client"
+        - node scripts/configure-web.cjs
   artifacts:
     baseDirectory: web
     files:

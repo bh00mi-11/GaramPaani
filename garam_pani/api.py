@@ -8,7 +8,7 @@ import os
 import threading
 from datetime import datetime, timezone
 
-from .demo import fixture
+from .demo import HOSTELS, hostel_fixture
 from .engine import InputError, solve, fcfs, capacity_advisor, alternatives, with_previous, validate
 
 
@@ -16,38 +16,42 @@ class Conflict(Exception):
     pass
 
 
+def _empty_record():
+    return {"version": 0, "plan": None, "result": None}
+
+
 class MemoryStore:
     """Local development only; process-local state."""
     def __init__(self):
-        self._record = {"version": 0, "plan": None, "result": None}
+        self._records = {}
         self._lock = threading.Lock()
 
-    def read(self):
+    def read(self, hostel_id):
         with self._lock:
-            return deepcopy(self._record)
+            return deepcopy(self._records.get(hostel_id, _empty_record()))
 
-    def write(self, expected, record):
+    def write(self, hostel_id, expected, record):
         with self._lock:
-            if self._record["version"] != expected:
+            if self._records.get(hostel_id, _empty_record())["version"] != expected:
                 raise Conflict("Roster changed; reload and preview again.")
-            self._record = deepcopy(record)
+            self._records[hostel_id] = deepcopy(record)
 
 
 class DynamoStore:
-    """One synthetic demo roster, protected by a conditional version write."""
+    """One independent record per hostel, protected by conditional version writes."""
     def __init__(self, table_name):
         import boto3
         self.table = boto3.resource("dynamodb").Table(table_name)
 
-    def read(self):
-        item = self.table.get_item(Key={"pk": "current"}, ConsistentRead=True).get("Item")
+    def read(self, hostel_id):
+        item = self.table.get_item(Key={"pk": "hostel#" + hostel_id}, ConsistentRead=True).get("Item")
         if not item:
-            return {"version": 0, "plan": None, "result": None}
+            return _empty_record()
         return json.loads(item["payload"])
 
-    def write(self, expected, record):
+    def write(self, hostel_id, expected, record):
         from botocore.exceptions import ClientError
-        kwargs = {"Item": {"pk": "current", "version": record["version"], "payload": json.dumps(record)}}
+        kwargs = {"Item": {"pk": "hostel#" + hostel_id, "version": record["version"], "payload": json.dumps(record)}}
         if expected == 0:
             kwargs["ConditionExpression"] = "attribute_not_exists(pk)"
         else:
@@ -86,20 +90,29 @@ def _plan(body, current):
 
 def dispatch(method, path, body, headers, store, *, token=None):
     """Return (status code, JSON object); API token is coordinator-only."""
+    headers = {k.lower(): v for k, v in headers.items()}
     if token and not hmac.compare_digest(headers.get("authorization", ""), "Bearer " + token):
         return 401, {"error": "A valid coordinator token is required."}
     try:
         if method == "GET" and path == "/health":
             return 200, {"status": "ok", "storage": store.__class__.__name__}
+        if method == "GET" and path == "/hostels":
+            return 200, {"hostels": list(HOSTELS.values()), "synthetic": True}
+        # Scope every roster operation server-side, including version checks.
+        parts = path.split("/", 3)
+        if len(parts) != 4 or parts[1] != "hostels" or parts[2] not in HOSTELS:
+            return 404, {"error": "Select a valid hostel."}
+        hostel_id, path = parts[2], "/" + parts[3]
         if method == "GET" and path == "/demo":
-            return 200, {"plan": fixture(), "synthetic": True, "current": store.read()}
+            return 200, {"hostel": HOSTELS[hostel_id], "plan": hostel_fixture(hostel_id),
+                         "synthetic": True, "current": store.read(hostel_id)}
         if method == "GET" and path == "/rosters/current":
-            return 200, store.read()
+            return 200, store.read(hostel_id)
         if method == "POST" and path in {
             "/rosters/generate", "/rosters/repair", "/rosters/what-if",
             "/rosters/alternatives", "/rosters/approve"
         }:
-            current = store.read()
+            current = store.read(hostel_id)
             plan = _plan(body, current)
             if path == "/rosters/what-if":
                 return 200, capacity_advisor(plan, increment=body.get("increment", 1))
@@ -111,8 +124,9 @@ def dispatch(method, path, body, headers, store, *, token=None):
                 return 200, {"base_version": current["version"], "plan": plan, "result": result, "baseline": baseline}
             # Recompute server-side; do not trust client-provided assignments.
             record = {"version": current["version"] + 1, "plan": plan, "result": result,
+                      "baseline": fcfs(plan, repair=bool(current["version"])),
                       "approved_at": datetime.now(timezone.utc).isoformat()}
-            store.write(current["version"], record)
+            store.write(hostel_id, current["version"], record)
             return 200, record
         return 404, {"error": "Route not found."}
     except InputError as exc:

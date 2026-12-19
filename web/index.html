@@ -3,26 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Garam Pani | Morning roster</title>
+  <meta name="theme-color" content="#f8f6ef">
+  <title>Garam Pani | Campus hostel roster</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top"><div class="brand"><span class="mark" aria-hidden="true">♨</span><div><strong>garam pani<span class="dot">.</span></strong><small>Shared hot-water access</small></div></div><span id="version" class="status">Unpublished</span></header>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">♨</span><div><strong>garam pani<span class="dot">.</span></strong><small>Campus hot-water roster</small></div></div>
+    <nav class="role-nav" aria-label="Demo role">
+      <button id="studentTab" class="tab active" aria-pressed="true">Student</button>
+      <button id="wardenTab" class="tab" aria-pressed="false">Warden</button>
+    </nav>
+  </header>
   <main>
-    <section class="intro"><div><p class="eyebrow">WARDEN WORKSPACE</p><h1>Make the morning<br>work for everyone.</h1><p class="muted">Allocate limited service, understand the shortage, and repair the roster when plans change.</p></div><div class="actions"><button id="reload" class="secondary">Load synthetic example</button><button id="preview" class="primary">Optimise roster</button></div></section>
-    <details class="connect"><summary>Backend connection</summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
+    <section class="campus-bar" aria-label="Select hostel">
+      <div class="campus-label"><strong>Campus residences</strong><small>Illustrative college · Two independent hostels</small></div>
+      <div id="hostelSwitch" class="hostel-switch">
+        <button class="hostel-button active" data-hostel="boys" aria-pressed="true"><span class="hostel-icon">A</span><span><strong>Boys’ Hostel</strong><small>Block A · Aadi</small></span></button>
+        <button class="hostel-button" data-hostel="girls" aria-pressed="false"><span class="hostel-icon">B</span><span><strong>Girls’ Hostel</strong><small>Block B · Bhoomi</small></span></button>
+      </div>
+    </section>
+    <details class="connect" id="connectionDetails"><summary>Backend connection <span id="connectionState">· Connecting</span></summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
     <p id="notice" role="status" aria-live="polite" class="notice">Loading synthetic demo…</p>
-    <div id="workspace" hidden>
+
+    <section id="studentHome" hidden>
+      <div class="student-intro"><div><p class="eyebrow" id="studentContext">BLOCK A · BOYS’ HOSTEL</p><h1 id="greeting">Good morning, Aadi.</h1><p class="muted">Check your hot-water time before heading to class.</p></div><span class="demo-tag">Student demo</span></div>
+      <div class="student-layout">
+        <div class="student-main">
+          <div class="panel student-card"><div class="panel-head"><h2>Your morning slot</h2><span id="studentPlanState" class="pill">Proposed</span></div><div id="studentStatus"></div></div>
+          <section class="panel availability"><div class="panel-head"><div><h2>Your availability</h2><p class="muted">The time you can use hot water.</p></div></div><form id="availabilityForm"><label>Available from<input id="studentStart" type="time" required></label><label>Available until<input id="studentEnd" type="time" required></label><button class="secondary" type="submit">Update & preview</button></form><p class="muted compact">Changes are proposals until the warden publishes a roster.</p></section>
+        </div>
+        <aside class="student-side">
+          <section class="panel student-profile"><div class="profile-row"><span id="avatar" class="avatar" aria-hidden="true">A</span><div><strong id="profileName">Aadi</strong><small id="profileHostel">Boys’ Hostel · Block A</small></div></div><label class="select-label">Preview resident<select id="studentPicker"></select></label><p class="muted">Sample residents only; not a student login.</p></section>
+          <section class="panel"><h2>Morning service</h2><div id="studentHours" class="service-hours"></div><div class="mini-line"><span>Recent waitlists</span><strong id="studentHistory">0 / 7 days</strong></div><p class="muted">Fairness history is a sample input for allocation.</p></section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="workspace" hidden>
+      <section class="intro"><div><p class="eyebrow" id="wardenContext">WARDEN · BLOCK A</p><h1 id="wardenTitle">Boys’ Hostel roster</h1><p class="muted">Manage this hostel’s requests and service capacity. Other hostel schedules remain independent.</p></div><div class="actions"><button id="reload" class="secondary">Load sample inputs</button><button id="preview" class="primary">Optimise roster</button></div></section>
       <section class="metrics" id="metrics" aria-label="Allocation outcomes"></section>
       <div class="columns">
         <section class="panel roster"><div class="panel-head"><div><h2>Morning allocation</h2><p class="muted">15-minute service positions</p></div><span class="pill" id="planState">Preview</span></div><div id="roster"></div><div class="panel-foot"><button id="approve" class="primary">Approve & publish</button><button id="exam" class="secondary">Simulate exam change</button></div></section>
-        <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Compatibility bottlenecks</p></div></div><div id="bottlenecks"></div><h3>Capacity advisor</h3><p class="muted compact">Try one extra approved service position per period.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
+        <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Where availability and capacity conflict</p></div></div><div id="bottlenecks"></div><h3>Capacity advisor</h3><p class="muted compact">Test one extra approved service position in each period.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
       </div>
-      <section class="panel student"><div class="panel-head"><div><h2>Student view</h2><p class="muted">Choose a resident to see their own assignment and alternatives.</p></div><label class="select-label">Resident<select id="studentPicker"></select></label></div><div id="studentStatus"></div></section>
-      <section class="panel requests"><div class="panel-head"><div><h2>Request & capacity editor</h2><p class="muted">Synthetic inputs only. Changes require a new preview.</p></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Available from</th><th>Available until</th><th>Past waitlists (7 days)</th><th></th></tr></thead><tbody id="requestRows"></tbody></table></div><form id="addRequest" class="add-form"><label>Student ID<input id="newId" required maxlength="64" placeholder="e.g. R12"></label><label>From<input id="newStart" type="time" value="06:00" required></label><label>Until<input id="newEnd" type="time" value="06:45" required></label><button class="secondary" type="submit">Add request</button></form></section>
-    </div>
+      <section class="panel requests"><div class="panel-head"><div><h2>Resident requests</h2><p class="muted">Synthetic inputs · Changes require a new preview.</p></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Available from</th><th>Available until</th><th>Past waitlists (7 days)</th><th></th></tr></thead><tbody id="requestRows"></tbody></table></div><form id="addRequest" class="add-form"><label>Student ID<input id="newId" required maxlength="64" placeholder="e.g. R12"></label><label>From<input id="newStart" type="time" value="06:00" required></label><label>Until<input id="newEnd" type="time" value="06:45" required></label><button class="secondary" type="submit">Add request</button></form></section>
+    </section>
   </main>
-  <footer>Garam Pani · Synthetic scheduling demo · No physical equipment control or energy-saving claim</footer>
+  <footer>Garam Pani · Synthetic campus demo · No physical equipment control</footer>
+  <script src="config.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

@@ -2,7 +2,7 @@ import itertools
 import random
 import unittest
 from copy import deepcopy
-from garam_pani.demo import fixture
+from garam_pani.demo import fixture, hostel_fixture
 from garam_pani.engine import solve, fcfs, capacity_advisor, alternatives, with_previous, InputError, _terms
 from garam_pani.api import dispatch, MemoryStore
 
@@ -87,17 +87,72 @@ class EngineTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.store = MemoryStore()
+
+    def call(self, method, hostel, path, body=None, **kw):
+        return dispatch(method, f"/hostels/{hostel}{path}", body or {}, {}, self.store, **kw)
+
     def test_approval_and_stale(self):
-        store = MemoryStore()
-        body = {"plan": fixture(), "base_version": 0}
-        self.assertEqual(dispatch("POST", "/rosters/generate", body, {}, store)[0], 200)
-        self.assertEqual(store.read()["version"], 0)
-        status, payload = dispatch("POST", "/rosters/approve", body, {}, store)
+        body = {"plan": hostel_fixture("girls"), "base_version": 0}
+        self.assertEqual(self.call("POST", "girls", "/rosters/generate", body)[0], 200)
+        self.assertEqual(self.store.read("girls")["version"], 0)
+        status, payload = self.call("POST", "girls", "/rosters/approve", body)
         self.assertEqual(status, 200)
         self.assertEqual(payload["version"], 1)
-        self.assertEqual(dispatch("POST", "/rosters/approve", body, {}, store)[0], 409)
-        self.assertEqual(dispatch("GET", "/demo", {}, {}, store, token="secret")[0], 401)
-        self.assertEqual(dispatch("GET", "/demo", {}, {"authorization": "Bearer secret"}, store, token="secret")[0], 200)
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", body)[0], 409)
+        self.assertEqual(self.call("GET", "girls", "/demo", token="secret")[0], 401)
+        self.assertEqual(dispatch("GET", "/hostels/girls/demo", {}, {"Authorization": "Bearer secret"}, self.store, token="secret")[0], 200)
+
+    def test_independent_hostels_and_examples(self):
+        boys = self.call("GET", "boys", "/demo")[1]
+        girls = self.call("GET", "girls", "/demo")[1]
+        self.assertEqual(boys["hostel"]["student"]["name"], "Aadi")
+        self.assertEqual(girls["hostel"]["student"]["name"], "Bhoomi")
+        b = {"plan": boys["plan"], "base_version": 0}
+        g = {"plan": girls["plan"], "base_version": 0}
+        boys_result = self.call("POST", "boys", "/rosters/generate", b)[1]["result"]
+        girls_result = self.call("POST", "girls", "/rosters/generate", g)[1]["result"]
+        self.assertEqual(boys_result["assignments"]["F1"], "S2")
+        self.assertEqual(boys_result["served"], 9)
+        self.assertIsNone(girls_result["assignments"]["E5"])
+        self.assertEqual(girls_result["waitlisted"], 2)
+        self.assertEqual(self.call("POST", "boys", "/rosters/approve", b)[0], 200)
+        self.assertEqual(self.store.read("girls")["version"], 0)
+        opts = self.call("POST", "girls", "/rosters/alternatives",
+                         {**g, "student_id": "E5"})[1]["options"]
+        self.assertEqual(opts[0]["slot_id"], "S2")
+        self.assertEqual(opts[0]["extension_minutes"], 15)
+        self.assertEqual(opts[0]["movements"], 0)
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", g)[0], 200)
+        b_before = self.store.read("boys")
+        g_before = self.store.read("girls")
+        g["base_version"] = 1
+        g["plan"]["slots"][0]["capacity"] += 1
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", g)[0], 200)
+        self.assertEqual(self.store.read("boys"), b_before)
+        self.assertEqual(self.store.read("girls")["version"], 2)
+        self.assertEqual(self.store.read("girls")["result"]["served"], g_before["result"]["served"] + 1)
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", g)[0], 409)
+        self.assertEqual(self.call("GET", "unknown", "/demo")[0], 404)
+        self.assertEqual(dispatch("GET", "/rosters/current", {}, {}, self.store)[0], 404)
+
+    def test_bhoomi_alternative_and_repair(self):
+        plan = hostel_fixture("girls")
+        body = {"plan": plan, "base_version": 0}
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", body)[0], 200)
+        body["base_version"] = 1
+        opt = self.call("POST", "girls", "/rosters/alternatives", {**body, "student_id": "E5"})[1]["options"][0]
+        req = next(r for r in plan["requests"] if r["id"] == "E5")
+        req.update(start=opt["start"], end=opt["end"])
+        result = self.call("POST", "girls", "/rosters/repair", body)[1]["result"]
+        self.assertEqual(result["assignments"]["E5"], "S2")
+        self.assertEqual(result["served"], 10)
+        self.assertEqual(result["movements"], 0)
+        self.assertIsNone(self.store.read("girls")["result"]["assignments"]["E5"])
+        self.assertEqual(self.call("POST", "girls", "/rosters/approve", body)[0], 200)
+        self.assertEqual(self.store.read("girls")["result"]["assignments"]["E5"], "S2")
+        self.assertEqual(self.store.read("boys")["version"], 0)
 
 
 if __name__ == "__main__":
