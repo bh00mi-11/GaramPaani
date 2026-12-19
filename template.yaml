@@ -26,6 +26,9 @@ Resources:
         why: Retains separately versioned hostel roster records.
         must: [pk is the string hostel-scoped partition key]
     Properties:
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: pk
@@ -108,3 +111,4 @@ Outputs:
   ApiUrl:
     Description: API Gateway endpoint for the web client
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
+
