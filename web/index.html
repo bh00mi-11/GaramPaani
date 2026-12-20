@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true">♨</span><div><strong>garam pani<span class="dot">.</span></strong><small>Campus hot-water roster</small></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true">♨</span><div><strong>garam pani<span class="dot">.</span></strong><small>Fair hot-water scheduling for student hostels</small></div></div>
     <nav class="role-nav" aria-label="Demo role">
       <button id="studentTab" class="tab active" aria-pressed="true">Student</button>
       <button id="wardenTab" class="tab" aria-pressed="false">Warden</button>
@@ -25,6 +25,7 @@
     </section>
     <button id="resetDemo" class="secondary" type="button">Reset demo session</button>
     <details class="connect" id="connectionDetails" hidden><summary>Backend connection <span id="connectionState">· Connecting</span></summary><form id="connection"><label>API base URL<input id="endpoint" value="/api" placeholder="https://…execute-api…amazonaws.com"></label><label>Coordinator token<input id="token" type="password" autocomplete="off" placeholder="Required on AWS"></label><button class="primary">Connect</button></form></details>
+    <div class="demo-guide"><div><strong>Schedule scarce hot water fairly.</strong><span> Students share availability; the warden reviews the best feasible roster, fixes shortages, and protects existing bookings. Synthetic demo · switch roles freely.</span></div><button id="guideWarden" type="button" class="secondary">See warden dashboard</button></div>
     <p id="notice" role="status" aria-live="polite" class="notice">Loading synthetic demo…</p>
 
     <section id="studentHome" hidden>
@@ -44,9 +45,10 @@
     <section id="workspace" hidden>
       <section class="intro"><div><p class="eyebrow" id="wardenContext">WARDEN · BLOCK A</p><h1 id="wardenTitle">Boys’ Hostel roster</h1><p class="muted">Manage this hostel’s requests and service capacity. Other hostel schedules remain independent.</p></div><div class="actions"><button id="reload" class="secondary">Load sample inputs</button><button id="preview" class="primary">Optimise roster</button></div></section>
       <section class="metrics" id="metrics" aria-label="Allocation outcomes"></section>
+      <section class="review-strip" aria-label="Roster review" id="reviewStrip"><div id="impactSummary"></div><details id="verificationPanel"><summary id="verificationTitle">Verification pending</summary><div id="verificationChecks"></div></details></section>
       <div class="columns">
         <section class="panel roster"><div class="panel-head"><div><h2>Morning allocation</h2><p class="muted">15-minute service positions</p></div><span class="pill" id="planState">Preview</span></div><div id="roster"></div><div class="panel-foot"><button id="approve" class="primary">Approve & publish</button><button id="exam" class="secondary">Simulate exam change</button></div></section>
-        <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Where availability and capacity conflict</p></div></div><div id="bottlenecks"></div><h3>Capacity advisor</h3><p class="muted compact">Test one extra approved service position in each period.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
+        <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Where availability and capacity conflict</p></div></div><div id="bottlenecks"></div><h3>Recommended next steps</h3><div id="recommendations"></div><h3>Explore capacity</h3><p class="muted compact">Compare one extra service position in each period; only apply after physical capacity is confirmed.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
       </div>
       <section class="panel" id="dailyPanel">
         <div class="panel-head"><div><h2>Daily operations</h2><p class="muted" id="dailySummary"></p></div><span class="pill" id="dayBadge">Day 1</span></div>
