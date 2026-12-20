@@ -7,12 +7,13 @@ const slotLabel = id => {const s=plan?.slots.find(s=>s.id===id);return s?time(s.
 let hostelId='boys', hostel=null, role='student', selectedId='';
 let plan=null, version=0, published=null, preview=null, busy=false, dirty=true, advisor=null, suggestions=null;
 const drafts = new Map();
+let roomMode=false,roomPlan=null,roomVersion=0,roomResult=null,roomDirty=true,roomSaved=false,roomCommitted={};
 let dayState={day:1,history:[],released:{},clock:0}, recovery=null;
 let endpoint=window.GARAM_PANI_API_URL||'/api', token='',demoToken='';
 $('endpoint').value=endpoint;
 const nameOf=id=>id===hostel?.student.id?hostel.student.name:id;
 function notice(msg,error=false){$('notice').textContent=msg;$('notice').classList.toggle('error',error);}
-function resetState(){if($('closeConfirmed'))$('closeConfirmed').checked=false;dayState={day:1,history:[],released:{},clock:0};recovery=null;hostel=null;plan=null;version=0;published=null;preview=null;dirty=true;advisor=null;suggestions=null;selectedId='';}
+function resetState(){roomMode=false;roomPlan=null;roomVersion=0;roomResult=null;roomDirty=true;roomSaved=false;roomCommitted={};if($('closeConfirmed'))$('closeConfirmed').checked=false;dayState={day:1,history:[],released:{},clock:0};recovery=null;hostel=null;plan=null;version=0;published=null;preview=null;dirty=true;advisor=null;suggestions=null;selectedId='';}
 function markDirty(){recovery=null;dirty=true;advisor=null;suggestions=null;render();notice('Inputs changed. Optimise to preview the updated roster.');}
 function payload(){return {plan,base_version:version};}
 async function api(path,method='GET',body=null){
@@ -31,6 +32,10 @@ function renderControls(){
   $('studentHome').hidden=!view||role!=='student';
   $('guideWarden').textContent=role==='warden'?'See student view':'See warden dashboard';$('guideWarden').disabled=busy||!view;
   $('workspace').hidden=!view||role!=='warden';
+  $('individualWorkspace').hidden=roomMode; $('roomWorkspace').hidden=!roomMode;
+  $('individualMode').disabled=busy; $('roomMode').disabled=busy;
+  for(const [id,active] of [['individualMode',!roomMode],['roomMode',roomMode]]){$(id).setAttribute('aria-pressed',String(active));$(id).classList.toggle('active',active);}
+  $('roomPreview').disabled=busy||!roomPlan; $('roomSave').disabled=busy||roomDirty||roomSaved||roomResult?.verification?.passed!==true;
   for(const [id,value] of [['studentTab','student'],['wardenTab','warden']]){
     $(id).classList.toggle('active',role===value);$(id).setAttribute('aria-pressed',String(role===value));$(id).disabled=busy;
   }
@@ -48,6 +53,7 @@ function renderControls(){
   $('studentPlanState').textContent=$('planState').textContent;
   $('availabilityForm').querySelector('button').disabled=busy||frozen||!selectedId||!plan?.requests.some(r=>r.id===selectedId);
   document.querySelectorAll('#roster input,#requestRows input,#requestRows button,#addRequest input,#addRequest button,#advisor button,#availabilityForm input,#studentStatus button').forEach(el=>{if(frozen)el.disabled=true;});
+  $('roomPreview').disabled=busy||!roomPlan; $('roomSave').disabled=busy||roomDirty||roomSaved||roomResult?.verification?.passed!==true;
   if($('releasePreview')){
     const ready=!!published&&!dirty&&!!preview?.published;
     $('releasePreview').disabled=busy||!ready||!$('releaseStudent').value;
@@ -105,6 +111,67 @@ function render(){
   $('requestRows').innerHTML=plan.requests.map((x,i)=>'<tr><td><strong>'+esc(nameOf(x.id))+'</strong>'+(nameOf(x.id)!==x.id?' <span class="muted">('+esc(x.id)+')</span>':'')+'</td><td><input aria-label="'+esc(x.id)+' start" type="time" data-row="'+i+'" data-field="start" value="'+time(x.start)+'"></td><td><input aria-label="'+esc(x.id)+' end" type="time" data-row="'+i+'" data-field="end" value="'+time(x.end)+'"></td><td><strong>'+esc(x.history||0)+'</strong></td><td><button data-remove="'+i+'" class="delete" aria-label="Remove '+esc(x.id)+'">Remove</button></td></tr>').join('');
   renderDaily();renderControls();
 }
+
+
+function roomSlotLabel(sid){
+  const s=roomPlan?.slots.find(s=>s.id===sid);
+  return s?time(s.start)+'–'+time(s.end):'Waitlisted';
+}
+function roomRender(){
+  if(!roomPlan)return;
+  const r=roomDirty?null:roomResult?.result,b=roomResult?.baseline;
+  $('roomTitle').textContent=hostel.name+' · room planner';
+  $('roomMetrics').innerHTML=[['Residents allocated',r?r.residents_allocated+' / '+r.residents_total:'—','Whole-room groups'],['First-come baseline',r?b.residents_allocated+' / '+r.residents_total:'—','Same groups and capacity'],['Rooms allocated',r?r.rooms_allocated+' / '+r.rooms_total:'—','All or nothing'],['Moved rooms',r?r.movements:'—','Previously saved groups']].map(([label,val,sub])=>'<div class="metric"><div class="label">'+label+'</div><strong>'+esc(val)+'</strong><small>'+sub+'</small></div>').join('');
+  $('roomImpact').innerHTML=r?'<strong>'+esc((r.residents_allocated-b.residents_allocated)>=0?'+'+(r.residents_allocated-b.residents_allocated):r.residents_allocated-b.residents_allocated)+' residents vs first-come</strong><small>Exact group optimiser · bounded dynamic programming</small>':'<strong>Review updated room inputs</strong><small>Optimise to calculate the allocation.</small>';
+  const cert=!roomDirty&&roomResult?.verification;
+  $('roomVerificationTitle').textContent=cert?.passed?'✓ 4 checks passed':'Verification pending';
+  $('roomVerification').classList.toggle('verified',!!cert?.passed);
+  $('roomChecks').innerHTML=cert?.passed?cert.checks.map(c=>'<div>✓ '+esc(c)+'</div>').join(''):'<small>Capacity, time and whole-group constraints are checked before saving.</small>';
+  $('roomState').textContent=roomDirty?'Inputs changed':roomSaved?'Saved · v'+roomVersion:'Verified draft';
+  $('roomSlots').innerHTML=roomPlan.slots.map((s,i)=>{
+    const groups=r?Object.entries(r.assignments).filter(([,sid])=>sid===s.id).map(([id])=>roomPlan.rooms.find(x=>x.id===id)):[];
+    const used=groups.reduce((n,g)=>n+g.size,0);
+    return '<div class="slot"><div class="slot-title"><strong>'+esc(roomSlotLabel(s.id))+'</strong><label>Positions <input aria-label="Room capacity '+esc(roomSlotLabel(s.id))+'" type="number" min="0" max="12" data-room-cap="'+i+'" value="'+s.capacity+'"></label></div><div class="slot-count">'+(r?used+' / '+s.capacity+' positions allocated':s.capacity+' positions available')+'</div><div class="seats">'+groups.map(g=>'<span class="seat">'+esc(g.id)+' · '+g.size+' people</span>').join('')+'</div></div>';
+  }).join('');
+  $('roomWaitlist').innerHTML=!r?'<p class="muted">Optimise to see whole-room shortages.</p>':r.waitlist.length?r.waitlist.map(w=>'<div class="warning"><strong>'+esc(w.room_id)+' · '+w.size+' residents</strong><p>'+ (w.reason==='no_common_slot'?'No complete slot fits the agreed window.':w.eligible.map(s=>esc(roomSlotLabel(s.slot_id))+' has '+s.free+' free').join('; ')+'. Needs '+w.size+' positions together in the chosen roster.')+'</p></div>').join(''):'<div class="clear">All rooms fit. No groups waitlisted.</div>';
+  $('roomRows').innerHTML=roomPlan.rooms.map((g,i)=>'<tr><td><strong>'+esc(g.id)+'</strong></td><td><input aria-label="'+esc(g.id)+' residents" type="number" min="1" max="12" data-room-row="'+i+'" data-room-field="size" value="'+g.size+'"></td><td><input aria-label="'+esc(g.id)+' common start" type="time" data-room-row="'+i+'" data-room-field="start" value="'+time(g.start)+'"></td><td><input aria-label="'+esc(g.id)+' common end" type="time" data-room-row="'+i+'" data-room-field="end" value="'+time(g.end)+'"></td><td>'+ (r?esc(roomSlotLabel(r.assignments[g.id])):'—')+'</td><td><button data-room-remove="'+i+'" data-disabled="'+String(roomCommitted[g.id]!=null||roomPlan.rooms.length===1)+'" class="delete">Remove</button></td></tr>').join('');
+  renderControls();
+}
+function roomChanged(){roomDirty=true;roomSaved=false;roomRender();notice('Room inputs changed. Optimise to see a new scenario.');}
+async function roomOptimise(){
+  roomResult=await api('/rooms/preview','POST',{base_version:roomVersion,plan:roomPlan});
+  roomPlan=structuredClone(roomResult.plan);roomDirty=false;roomSaved=false;roomRender();notice('Room scenario verified. Save it separately from the student roster.');
+}
+$('individualMode').addEventListener('click',()=>{roomMode=false;renderControls();notice('Individual student roster restored unchanged.');});
+$('roomMode').addEventListener('click',()=>run(async()=>{
+  roomMode=true;renderControls();
+  if(roomPlan){roomRender();return;}
+  const d=await api('/rooms/demo');roomVersion=d.current.version;roomPlan=structuredClone(d.current.plan||d.plan);roomCommitted=d.current.result?.assignments||{};
+  roomResult=d.current.result?d.current:null;roomDirty=!roomResult;roomSaved=!!roomResult;
+  if(roomDirty)await roomOptimise();else roomRender();
+}));
+$('roomPreview').addEventListener('click',()=>run(roomOptimise));
+$('roomSave').addEventListener('click',()=>run(async()=>{
+  if(roomDirty||roomSaved)return;
+  const r=await api('/rooms/save','POST',{base_version:roomVersion,plan:roomPlan});
+  roomVersion=r.version;roomPlan=r.plan;roomResult=r;roomCommitted=r.result.assignments;roomDirty=false;roomSaved=true;roomRender();notice('Room scenario saved independently. Individual bookings are unchanged.');
+}));
+$('roomSlots').addEventListener('change',e=>{
+  const i=e.target.dataset.roomCap;if(i===undefined)return;
+  const n=Number(e.target.value);if(e.target.value===''||!Number.isInteger(n)||n<0||n>12){notice('Room capacity must be 0–12.',true);roomRender();return;}
+  roomPlan.slots[+i].capacity=n;roomChanged();
+});
+$('roomRows').addEventListener('change',e=>{
+  const i=e.target.dataset.roomRow,f=e.target.dataset.roomField;if(i===undefined)return;
+  const v=f==='size'?Number(e.target.value):minutes(e.target.value);
+  const g=roomPlan.rooms[+i]; if(!Number.isInteger(v)||(f==='size'&&(v<1||v>12))||e.target.value===''){notice('Enter valid room size or time.',true);roomRender();return;}
+  g[f]=v;roomChanged();
+});
+$('roomRows').addEventListener('click',e=>{const i=e.target.dataset.roomRemove;if(i===undefined)return;const g=roomPlan.rooms[+i];if(roomCommitted[g.id]!=null||roomPlan.rooms.length===1)return;roomPlan.rooms.splice(+i,1);roomChanged();});
+$('roomAdd').addEventListener('submit',e=>{e.preventDefault();const id=$('newRoomId').value.trim(),size=Number($('newRoomSize').value),start=minutes($('newRoomStart').value),end=minutes($('newRoomEnd').value);
+  if(!id||roomPlan.rooms.some(r=>r.id===id)||!Number.isInteger(size)||size<1||size>12||!Number.isInteger(start)||!Number.isInteger(end)||start>=end||roomPlan.rooms.length>=12){notice('Enter a unique room, 1–12 residents and a valid common window (max 12 rooms).',true);return;}
+  roomPlan.rooms.push({id,size,start,end});roomChanged();
+});
 
 function renderReview(result){
   const baseline=preview?.baseline, cert=preview?.verification;
