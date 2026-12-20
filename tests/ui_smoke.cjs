@@ -71,6 +71,9 @@ async function click(id, target) { elems[id].trigger('click', target); await idl
   await click('wardenTab');
   assert.equal(elems.workspace.hidden,false);
   assert.match(elems.wardenTitle.textContent,/Boys/);
+  assert.match(elems.impactSummary.innerHTML,/\+3 more residents allocated/);
+  assert.match(elems.verificationTitle.textContent,/5 checks passed/);
+  assert.match(elems.recommendations.innerHTML,/All requests can be allocated/);
   await click('approve');
   await click('studentTab');
   assert.match(elems.studentStatus.innerHTML,/Published allocation/);
@@ -79,6 +82,9 @@ async function click(id, target) { elems[id].trigger('click', target); await idl
   assert.match(elems.studentStatus.innerHTML,/No slot yet/);
   assert.match(elems.studentStatus.innerHTML,/6 requests compete for 4/);
   await click('wardenTab');
+  assert.match(elems.impactSummary.innerHTML,/\+3 more residents allocated/);
+  assert.match(elems.recommendations.innerHTML,/Add 1 service position/);
+  assert.match(elems.recommendations.innerHTML,/Ask Bhoomi to extend availability/);
   await click('approve');
   await click('studentTab');
   await click('studentStatus', {id:'findAlt', dataset:{}});
@@ -113,6 +119,7 @@ async function click(id, target) { elems[id].trigger('click', target); await idl
   elems.releaseConsent.trigger('change');
   await click('confirmRelease');
   assert.match(elems.notice.textContent,/Recovery published/);
+  assert.match(elems.verificationTitle.textContent,/7 checks passed/);
   elems.closeConfirmed.checked=true;
   elems.closeConfirmed.trigger('change');
   await click('nextDay');
