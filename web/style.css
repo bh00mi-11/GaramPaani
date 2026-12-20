@@ -31,3 +31,9 @@
 .recommend label{display:flex;align-items:center;gap:6px;margin:6px 0}
 .recommend button{font-size:12px}
 @media(max-width:700px){.review-strip{grid-template-columns:1fr}.demo-guide{align-items:start;flex-direction:column}}
+
+.planning-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 18px}
+.planning-mode>span{font-size:12px;font-weight:700;color:var(--sub);margin-right:5px}
+.planning-mode .tab{background:#fff;border:1px solid var(--line);color:var(--sub);font-size:13px}
+.planning-mode .tab.active{background:#315a44;color:#fff;border-color:#315a44}
+#roomChecks{display:grid;gap:5px;padding-top:10px;font-size:13px}
