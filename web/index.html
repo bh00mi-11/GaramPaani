@@ -43,6 +43,8 @@
     </section>
 
     <section id="workspace" hidden>
+      <div class="planning-mode"><span>Planning mode</span><button id="individualMode" class="tab active" aria-pressed="true" type="button">Individual students</button><button id="roomMode" class="tab" aria-pressed="false" type="button">Whole rooms</button></div>
+      <div id="individualWorkspace">
       <section class="intro"><div><p class="eyebrow" id="wardenContext">WARDEN · BLOCK A</p><h1 id="wardenTitle">Boys’ Hostel roster</h1><p class="muted">Manage this hostel’s requests and service capacity. Other hostel schedules remain independent.</p></div><div class="actions"><button id="reload" class="secondary">Load sample inputs</button><button id="preview" class="primary">Optimise roster</button></div></section>
       <section class="metrics" id="metrics" aria-label="Allocation outcomes"></section>
       <section class="review-strip" aria-label="Roster review" id="reviewStrip"><div id="impactSummary"></div><details id="verificationPanel"><summary id="verificationTitle">Verification pending</summary><div id="verificationChecks"></div></details></section>
@@ -64,6 +66,18 @@
         <div class="panel-foot"><label><input type="checkbox" id="closeConfirmed"> Service has ended; all known cancellations and no-shows are recorded.</label><button class="primary" id="nextDay" type="button">Close day &amp; start next</button></div>
       </section>
       <section class="panel requests"><div class="panel-head"><div><h2>Resident requests</h2><p class="muted">Synthetic inputs · History is calculated by the server.</p></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Available from</th><th>Available until</th><th>Past waitlists (7 days)</th><th></th></tr></thead><tbody id="requestRows"></tbody></table></div><form id="addRequest" class="add-form"><label>Student ID<input id="newId" required maxlength="64" placeholder="e.g. R12"></label><label>From<input id="newStart" type="time" value="06:00" required></label><label>Until<input id="newEnd" type="time" value="06:45" required></label><button class="secondary" type="submit">Add request</button></form></section>
+      </div>
+      <section id="roomWorkspace" hidden>
+        <div class="intro"><div><p class="eyebrow">OPTIONAL GROUP PLANNING</p><h1 id="roomTitle">Room-wise roster</h1><p class="muted">Allocate roommates together in one common 15-minute period.</p></div><div class="actions"><button id="roomPreview" class="primary" type="button">Optimise rooms</button><button id="roomSave" class="secondary" type="button">Save room scenario</button></div></div>
+        <div class="notice">Separate what-if scenario, not an additional live roster. One room of 3 consumes 3 simultaneous service positions. Use only when all roommates confirm a common window.</div>
+        <div id="roomMetrics" class="metrics"></div>
+        <div class="review-strip"><div id="roomImpact"></div><details id="roomVerification"><summary id="roomVerificationTitle">Verification pending</summary><div id="roomChecks"></div></details></div>
+        <div class="columns">
+          <section class="panel"><div class="panel-head"><div><h2>Room allocation</h2><p class="muted">Capacity is people per 15 minutes, not room count.</p></div><span class="pill" id="roomState">Draft</span></div><div id="roomSlots"></div></section>
+          <section class="panel"><h2>Whole-room waitlist</h2><div id="roomWaitlist"></div><h3>Allocation policy</h3><p class="muted">Maximise residents first, minimise changes to saved room bookings second, then allocate more rooms. Equal choices use a deterministic order. Room mode has no daily fairness history or attendance recovery.</p></section>
+        </div>
+        <section class="panel requests"><div class="panel-head"><div><h2>Room requests</h2><p class="muted">Enter the common window agreed by all residents.</p></div></div><div class="table-scroll"><table><thead><tr><th>Room</th><th>Residents</th><th>Common start</th><th>Common end</th><th>Outcome</th><th></th></tr></thead><tbody id="roomRows"></tbody></table></div><form id="roomAdd" class="add-form"><label>Room ID<input id="newRoomId" required maxlength="32" placeholder="e.g. R107"></label><label>Residents<input id="newRoomSize" type="number" min="1" max="12" required value="2"></label><label>From<input id="newRoomStart" type="time" required value="06:00"></label><label>Until<input id="newRoomEnd" type="time" required value="06:45"></label><button class="secondary" type="submit">Add room</button></form></section>
+      </section>
     </section>
   </main>
   <footer>Garam Pani · Synthetic campus demo · No physical equipment control</footer>
