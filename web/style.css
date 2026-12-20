@@ -17,3 +17,17 @@
 #releaseReview .warning{margin-top:12px;display:grid;gap:8px}
 #releaseReview .warning button{justify-self:start}
 #dailyPanel select{max-width:100%;min-width:0}
+
+.demo-guide{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;background:#fff;border:1px solid var(--line);border-radius:10px;margin:12px 0;color:var(--sub);font-size:13px}
+.demo-guide strong{color:var(--green);display:block;font-size:15px;margin-bottom:3px}
+.review-strip{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 18px}
+.review-strip>div,.review-strip>details{border:1px solid var(--line);background:#fff;border-radius:10px;padding:12px 15px;font-size:14px}
+.review-strip small{display:block;color:var(--sub);font-size:12px;margin-top:4px}
+.review-strip .verified summary{color:var(--green);font-weight:700}
+#verificationChecks{margin-top:12px;display:grid;gap:5px;font-size:13px}
+.recommend{border:1px solid var(--line);border-radius:8px;padding:12px;margin:8px 0;background:#f8faf5;font-size:13px}
+.recommend>div{display:flex;align-items:start;justify-content:space-between;gap:8px}
+.recommend p{margin:7px 0;color:var(--sub);line-height:1.45}
+.recommend label{display:flex;align-items:center;gap:6px;margin:6px 0}
+.recommend button{font-size:12px}
+@media(max-width:700px){.review-strip{grid-template-columns:1fr}.demo-guide{align-items:start;flex-direction:column}}
