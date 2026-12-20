@@ -342,12 +342,14 @@ def with_previous(plan: dict, assignments: dict[str, str | None]) -> dict:
     return result
 
 
-def capacity_advisor(plan: dict, *, increment: int = 1) -> dict:
+def capacity_advisor(plan: dict, *, increment: int = 1, slot_ids=None) -> dict:
     _integer(increment, "increment", 1, 5)
     baseline = solve(plan)
     stable = with_previous(plan, baseline["assignments"])
     results = []
     for slot in stable["slots"]:
+        if slot_ids is not None and slot["id"] not in slot_ids:
+            continue
         if slot.get("closed") or slot["capacity"] + increment > MAX_CAPACITY:
             continue
         candidate = deepcopy(stable)
