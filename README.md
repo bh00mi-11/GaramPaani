@@ -131,3 +131,26 @@ The independent verifier (`garam_pani/verification.py`) does not import the flow
 The recommendation engine (`garam_pani/recommendations.py`) tests up to three identified bottleneck periods (+1 service position) and up to a 30-minute extension for one waitlisted resident, using the solver. In the original girls example either an extra early position or a 15-minute extension for Bhoomi independently adds one allocation (9/11 → 10/11) without moving existing draft bookings. These gains cannot simply be added. The capacity option requires a warden confirmation in the interface; student alternatives require accepting a proposed change and then warden approval. Physical capacity and consent are supplied by people in this synthetic demo.
 
 Run `python -m unittest discover -s tests -v` (20 methods, including deliberate invalid solver output blocked before storage and recovery consent/elapsed checks). Run the UI logic smoke test against a fresh local API as described above; it now exercises the comparison, recommendation output, certificate and daily operation controls.
+
+## Optional room-wise planner
+
+Individual student allocation remains the default and the only daily operational roster. Warden → **Whole rooms** opens a separately saved planning scenario. Each room provides its resident count and an agreed common availability window; all its residents must fit together in one complete 15-minute slot. A three-person room consumes three simultaneous service positions, not one. If a hostel instead has a dedicated room geyser, or supports staggered roommate visits, this particular group model is not appropriate; use individual mode or model the distinct resource in a future extension.
+
+The room engine uses **bounded exact dynamic programming** (room index + vector of remaining slot capacities). Ordinary unit-flow allocation can split a group, so it cannot enforce this whole-room constraint directly. Objectives in order: maximise residents served, minimise changes to previously allocated rooms, maximise rooms served, then deterministic ID/time tie-breaking. FCFS baseline uses room entry order and the same indivisible groups. Independent verification checks group completeness, common availability, person-weighted capacity, and totals. Waitlist reasons describe the chosen plan, not a proof that the group can never fit in any alternative.
+
+| Scenario | FCFS residents | Exact residents | Rooms assigned |
+|---|---:|---:|---:|
+| Boys | 7/11 | 11/11 | 5/5 |
+| Girls | 7/13 | 11/13 | 5/6 |
+
+These are constructed synthetic examples, not hostel pilot results. The girls' example leaves R106 (two residents) waitlisted. The small planner supports 1–12 rooms, 1–6 non-overlapping 15-minute slots, up to 12 service positions per slot, and at most 60,000 DP states; if the state budget is exceeded the request is rejected without a misleading optimum. Daily fairness history, real roommate consent and no-show recovery belong to the individual workflow; the room scenario does not provide those features or publish duplicate operational reservations. An institution must select one operational allocation policy for any shared physical inventory. Room scenarios use isolated, versioned storage keys within the existing DynamoDB table; no new AWS resources or schema changes are necessary.
+
+Tests: 25 unit test methods including 50 independent exhaustive room-oracle comparisons, indivisibility, capacity, malformed inputs, version conflicts, independent verification and session/hostel/individual isolation. The local HTTP UI smoke checks the optional room mode and separate save as well as the existing student lifecycle; it is not a real browser visual test.
+
+### Build the room release for existing AWS deployment
+
+From the repository root, after running the tests:
+```bash
+python scripts/package_release.py --api-url https://r5xgnu7uag.execute-api.ap-south-1.amazonaws.com
+```
+This creates validated `dist/lambda-room.zip` and `dist/frontend-room.zip` without altering the source configuration. Deploy the Lambda ZIP to the existing engine first, wait for a successful function update, then deploy the frontend ZIP to the existing Amplify preview branch. Verify the new room endpoints and both modes in fresh synthetic sessions. The old deployed preview does not prove these new changes have been deployed.
