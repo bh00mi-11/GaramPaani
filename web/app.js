@@ -7,13 +7,61 @@ const slotLabel = id => {const s=plan?.slots.find(s=>s.id===id);return s?time(s.
 let hostelId='boys', hostel=null, role='student', selectedId='';
 let plan=null, version=0, published=null, preview=null, busy=false, dirty=true, advisor=null, suggestions=null;
 const drafts = new Map();
+const celebrations = new Set();
+let individualReplayOptimised=false, roomReplayOptimised=false;
+function celebrationKey(day,id){return JSON.stringify([hostelId,day,id]);}
+function queueCelebrations(next, prior, day){
+  for(const [id,sid] of Object.entries(next?.assignments||{})){
+    if(sid!=null&&prior?.assignments?.[id]==null)celebrations.add(celebrationKey(day,id));
+  }
+}
+function maybeCelebrate(){
+  if(role!=='student'||dirty||!preview?.published||!published?.assignments?.[selectedId]){ $('confetti').innerHTML='';return; }
+  const key=celebrationKey(dayState.day||1,selectedId);
+  if(!celebrations.delete(key))return;
+  const colors=['#e9ae62','#b95f35','#315a44','#a4c5d9','#f3d28e'];
+  $('confetti').innerHTML=Array.from({length:22},(_,i)=>'<i style="--x:'+((i*37)%100)+'%;--dx:'+((i%7-3)*12)+'px;--delay:'+((i%5)*45)+'ms;--spin:'+((i%2?1:-1)*(180+i*17))+'deg;--piece:'+colors[i%colors.length]+'"></i>').join('');
+}
+function capacityTrack(capacity,used,closed=false){
+  const pct=capacity>0?Math.max(0,Math.min(100,100*used/capacity)):0;
+  return '<div class="capacity-track'+(closed?' closed':'')+(capacity>0&&used>=capacity?' filled':'')+'" aria-hidden="true"><span style="width:'+pct+'%"></span></div>';
+}
+function renderReplay(group=false){
+  const result=group?(roomDirty?null:roomResult?.result):(dirty?null:preview?.result);
+  const baseline=group?roomResult?.baseline:preview?.baseline;
+  const inputs=group?roomPlan:plan;
+  const panel=$(group?'roomReplay':'individualReplay'),btn=$(group?'replayRoom':'replayStudent'),out=$(group?'roomReplayResults':'studentReplayResults');
+  // Recovery and legacy rosters can lack a comparable baseline; never fabricate one.
+  if(!result||!baseline||!inputs||!baseline.assignments){panel.hidden=true;out.innerHTML='';return;}
+  panel.hidden=false;
+  const optimised=group?roomReplayOptimised:individualReplayOptimised;
+  const chosen=optimised?result:baseline;
+  const count=x=>group?x.residents_allocated:x.served;
+  const total=group?result.residents_total:result.total;
+  const label=group?'First-come baseline':inputs.requests.some(x=>x.previous!=null)?'Greedy repair baseline':'First-come baseline';
+  const size=id=>group?(inputs.rooms.find(r=>r.id===id)?.size||0):1;
+  const display=id=>group?esc(id)+' · '+size(id):esc(nameOf(id));
+  const changed=id=>optimised&&baseline.assignments[id]!==result.assignments[id];
+  const chip=id=>'<span class="seat replay-chip'+(changed(id)?' replay-changed':'')+'">'+display(id)+'</span>';
+  const gain=count(result)-count(baseline);
+  btn.textContent=optimised?'Show baseline':'Show optimised';
+  btn.setAttribute('aria-pressed',String(optimised));
+  out.innerHTML='<div class="replay-summary"><span class="replay-label">'+(optimised?'Optimised result':label)+'</span><strong>'+esc(count(chosen))+' / '+esc(total)+' allocated</strong><span class="muted">'+esc(total-count(chosen))+' waitlisted'+(optimised?' · '+(gain>=0?'+':'')+gain+' vs baseline':'')+'</span></div><div class="replay-slots">'+inputs.slots.map(s=>{
+    const ids=Object.keys(chosen.assignments).filter(id=>chosen.assignments[id]===s.id);
+    const used=ids.reduce((n,id)=>n+size(id),0);
+    return '<div class="replay-lane"><div class="replay-lane-title"><strong>'+time(s.start)+'</strong><span>'+used+'/'+s.capacity+(s.closed?' · Closed':'')+'</span></div>'+capacityTrack(s.capacity,used,s.closed)+'<div class="seats">'+ids.map(chip).join('')+'</div></div>';
+  }).join('')+'</div><div class="replay-wait"><strong>Waitlist</strong><div class="seats">'+(Object.keys(chosen.assignments).filter(id=>chosen.assignments[id]==null).map(chip).join('')||'<span class="muted">None</span>')+'</div></div>';
+}
+$('replayStudent').addEventListener('click',()=>{individualReplayOptimised=!individualReplayOptimised;renderReplay();});
+$('replayRoom').addEventListener('click',()=>{roomReplayOptimised=!roomReplayOptimised;renderReplay(true);});
+
 let roomMode=false,roomPlan=null,roomVersion=0,roomResult=null,roomDirty=true,roomSaved=false,roomCommitted={};
 let dayState={day:1,history:[],released:{},clock:0}, recovery=null;
 let endpoint=window.GARAM_PANI_API_URL||'/api', token='',demoToken='';
 $('endpoint').value=endpoint;
 const nameOf=id=>id===hostel?.student.id?hostel.student.name:id;
 function notice(msg,error=false){$('notice').textContent=msg;$('notice').classList.toggle('error',error);}
-function resetState(){roomMode=false;roomPlan=null;roomVersion=0;roomResult=null;roomDirty=true;roomSaved=false;roomCommitted={};if($('closeConfirmed'))$('closeConfirmed').checked=false;dayState={day:1,history:[],released:{},clock:0};recovery=null;hostel=null;plan=null;version=0;published=null;preview=null;dirty=true;advisor=null;suggestions=null;selectedId='';}
+function resetState(){individualReplayOptimised=false;roomReplayOptimised=false;$('confetti').innerHTML='';roomMode=false;roomPlan=null;roomVersion=0;roomResult=null;roomDirty=true;roomSaved=false;roomCommitted={};if($('closeConfirmed'))$('closeConfirmed').checked=false;dayState={day:1,history:[],released:{},clock:0};recovery=null;hostel=null;plan=null;version=0;published=null;preview=null;dirty=true;advisor=null;suggestions=null;selectedId='';}
 function markDirty(){recovery=null;dirty=true;advisor=null;suggestions=null;render();notice('Inputs changed. Optimise to preview the updated roster.');}
 function payload(){return {plan,base_version:version};}
 async function api(path,method='GET',body=null){
@@ -54,6 +102,7 @@ function renderControls(){
   $('availabilityForm').querySelector('button').disabled=busy||frozen||!selectedId||!plan?.requests.some(r=>r.id===selectedId);
   document.querySelectorAll('#roster input,#requestRows input,#requestRows button,#addRequest input,#addRequest button,#advisor button,#availabilityForm input,#studentStatus button').forEach(el=>{if(frozen)el.disabled=true;});
   $('roomPreview').disabled=busy||!roomPlan; $('roomSave').disabled=busy||roomDirty||roomSaved||roomResult?.verification?.passed!==true;
+  maybeCelebrate();
   if($('releasePreview')){
     const ready=!!published&&!dirty&&!!preview?.published;
     $('releasePreview').disabled=busy||!ready||!$('releaseStudent').value;
@@ -73,6 +122,7 @@ async function loadDemo(reset=false){
   else notice(hostel.name+' · Published roster v'+version+' loaded.');
 }
 async function optimise(){
+  individualReplayOptimised=false;
   preview=await api(version?'/rosters/repair':'/rosters/generate','POST',payload());
   plan=structuredClone(preview.plan);preview.published=false;dirty=false;advisor=null;suggestions=null;render();
   notice(hostel.name+' · Preview ready. Warden approval is required.');
@@ -96,7 +146,7 @@ function render(){
   $('wardenTitle').textContent=hostel.name+' roster';
   $('studentContext').textContent=hostel.block.toUpperCase()+' · '+hostel.name.toUpperCase()+' · DAY '+(dayState.day||1);
   $('metrics').innerHTML=[['Residents allocated',r?r.served+' / '+r.total:'—','Feasible bookings, not attendance'],['First-come baseline',r&&preview?.baseline?preview.baseline.served+' / '+r.total:'—',plan.requests.some(x=>x.previous!=null)?'Greedy repair baseline':'Earliest compatible booking'],['Waitlisted',r?r.waitlisted:'—','Unmatched requests'],['Moved bookings',r?r.movements:'—','Previously assigned residents']].map(([label,val,sub])=>'<div class="metric"><div class="label">'+label+'</div><strong>'+esc(val)+'</strong><small>'+sub+'</small></div>').join('');
-  renderReview(r);
+  renderReview(r);renderReplay();
   $('roster').innerHTML=plan.slots.map((s,i)=>{
     const people=r?Object.entries(r.assignments).filter(([,v])=>v===s.id).map(([k])=>k):[];
     const open=s.closed?0:Math.max(0,s.capacity-people.length);
@@ -120,6 +170,7 @@ function roomSlotLabel(sid){
 function roomRender(){
   if(!roomPlan)return;
   const r=roomDirty?null:roomResult?.result,b=roomResult?.baseline;
+  renderReplay(true);
   $('roomTitle').textContent=hostel.name+' · room planner';
   $('roomMetrics').innerHTML=[['Residents allocated',r?r.residents_allocated+' / '+r.residents_total:'—','Whole-room groups'],['First-come baseline',r?b.residents_allocated+' / '+r.residents_total:'—','Same groups and capacity'],['Rooms allocated',r?r.rooms_allocated+' / '+r.rooms_total:'—','All or nothing'],['Moved rooms',r?r.movements:'—','Previously saved groups']].map(([label,val,sub])=>'<div class="metric"><div class="label">'+label+'</div><strong>'+esc(val)+'</strong><small>'+sub+'</small></div>').join('');
   $('roomImpact').innerHTML=r?'<strong>'+esc((r.residents_allocated-b.residents_allocated)>=0?'+'+(r.residents_allocated-b.residents_allocated):r.residents_allocated-b.residents_allocated)+' residents vs first-come</strong><small>Exact group optimiser · bounded dynamic programming</small>':'<strong>Review updated room inputs</strong><small>Optimise to calculate the allocation.</small>';
@@ -139,6 +190,7 @@ function roomRender(){
 }
 function roomChanged(){roomDirty=true;roomSaved=false;roomRender();notice('Room inputs changed. Optimise to see a new scenario.');}
 async function roomOptimise(){
+  roomReplayOptimised=false;
   roomResult=await api('/rooms/preview','POST',{base_version:roomVersion,plan:roomPlan});
   roomPlan=structuredClone(roomResult.plan);roomDirty=false;roomSaved=false;roomRender();notice('Room scenario verified. Save it separately from the student roster.');
 }
@@ -221,13 +273,19 @@ function renderStudent(){
   $('studentHistory').textContent=(req?.history??(dayState.history||[]).filter(d=>d.missed.includes(id)).length)+' / 7 days';
   const starts=plan.slots.map(s=>s.start),ends=plan.slots.map(s=>s.end);
   $('studentHours').textContent=starts.length?time(Math.min(...starts))+' – '+time(Math.max(...ends)):'No morning service';
+  $('confetti').innerHTML='';
+  const selectedSlot=r?.assignments?.[id];
+  $('studentTimeline').innerHTML=r?plan.slots.map(s=>{
+    const used=Object.values(r.assignments).filter(v=>v===s.id).length;
+    return '<div class="timeline-row'+(selectedSlot===s.id?' your-slot':'')+'"><div class="timeline-time"><strong>'+time(s.start)+'</strong><span>'+used+'/'+s.capacity+(s.closed?' · Closed':selectedSlot===s.id?' · Your slot':'')+'</span></div>'+capacityTrack(s.capacity,used,s.closed)+'</div>';
+  }).join(''):'<p class="muted">Optimise to see planned capacity.</p>';
   const released=dayState.released?.[id];
   if(released){$('studentStatus').innerHTML='<div class="booking waiting"><div class="booking-state">'+(released.reason==='no_show'?'Confirmed no-show':'Cancelled')+'</div><p>No active booking today. Your cancellation/no-show does not increase waitlist priority.</p></div>';return;}
   if(!id||!r){$('studentStatus').innerHTML='<p class="placeholder">'+(id?'Your availability has changed. Optimise a new roster.':'No resident requests in this hostel.')+'</p>';return;}
   const sid=r.assignments[id], b=r.bottlenecks.find(b=>b.waitlisted.includes(id));
   const s=preview.published?'Published':'Proposed';
   $('studentStatus').innerHTML=sid?
-    '<div class="booking"><div class="booking-state"><span class="state-dot"></span>'+s+' allocation</div><div class="booking-time">'+esc(slotLabel(sid))+'</div><p>15 minutes · '+esc(hostel.name)+'</p><div class="booking-note">'+(preview.published?'Your slot is in the published roster.':'This slot fits your availability. Awaiting warden approval.')+'</div></div>':
+    '<div class="booking '+(preview.published?'confirmed':'proposed')+'"><div class="booking-state"><span class="state-dot"></span>'+s+' allocation</div><div class="booking-time">'+esc(slotLabel(sid))+'</div><p>15 minutes · '+esc(hostel.name)+'</p><div class="booking-note">'+(preview.published?'Your slot is in the published roster.':'This slot fits your availability. Awaiting warden approval.')+'</div></div>':
     '<div class="booking waiting"><div class="booking-state"><span class="state-dot"></span>'+s+' waitlist</div><div class="booking-time wait-title">No slot yet</div><p>'+esc(b?b.demand+' requests compete for '+b.capacity+' compatible positions.':'No compatible service position is available.')+'</p><div class="booking-note">'+(b?.slots.length?'Limited service at '+b.slots.map(v=>esc(slotLabel(v))).join(', ')+'.':'Try widening your availability.')+'</div></div><button id="findAlt" class="primary full">Find another time</button>';
   if(Object.keys(dayState.released||{}).length&& !sid){$('studentStatus').insertAdjacentHTML('beforeend','<p class="muted">Recovery is managed by the warden for this service day.</p>');}
   if(!sid&&suggestions?.id===id){
@@ -241,7 +299,7 @@ $('connection').addEventListener('submit',e=>{
   e.preventDefault();let url=$('endpoint').value.trim().replace(/\/$/,'');
   try{if(url!='/api'){const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();}}
   catch{notice('Enter /api locally or the HTTPS AWS API endpoint.',true);return;}
-  endpoint=url;token=$('token').value;demoToken='';drafts.clear();resetState();$('connectionState').textContent='· Connecting';renderControls();
+  endpoint=url;token=$('token').value;demoToken='';drafts.clear();celebrations.clear();resetState();$('connectionState').textContent='· Connecting';renderControls();
   run(async()=>{await loadDemo();$('connectionDetails').open=false;});
 });
 $('reload').addEventListener('click',()=>run(()=>loadDemo(true)));
@@ -249,6 +307,7 @@ $('preview').addEventListener('click',()=>run(optimise));
 $('approve').addEventListener('click',()=>run(async()=>{
   if(dirty||!preview||preview.published)return;
   const data=await api('/rosters/approve','POST',payload());
+  queueCelebrations(data.result,published,data.day||1);
   dayState=data;recovery=null;version=data.version;published=data.result;plan=data.plan;preview={result:data.result,baseline:data.baseline||preview.baseline,verification:data.verification,recommendations:data.recommendations,published:true};dirty=false;advisor=null;suggestions=null;render();notice(hostel.name+' · Roster v'+version+' published.');
 }));
 $('exam').addEventListener('click',()=>run(async()=>{
@@ -294,6 +353,7 @@ function renderDaily(){
     $('releaseConsent').addEventListener('change',renderControls);
     $('confirmRelease').addEventListener('click',()=>run(async()=>{
       const r=await api('/rosters/release-confirm','POST',{...recovery.input,confirmed:true,accepted_offers:[...$('releaseReview').querySelectorAll('[data-offer]:checked')].map(el=>recovery.offers[Number(el.dataset.offer)])});
+      queueCelebrations(r.result,published,r.day||1);
       dayState=r;recovery=null;$('closeConfirmed').checked=false;version=r.version;published=r.result;plan=r.plan;preview={result:r.result,baseline:r.baseline,verification:r.verification,recommendations:r.recommendations,published:true};dirty=false;advisor=null;suggestions=null;render();notice('Release recorded. Recovery published; existing bookings preserved.');
     }));
   }
@@ -314,7 +374,7 @@ if($('dailyPanel')){
 }
 
 async function startPublicDemo(reset=false){
-  if(reset){sessionStorage.removeItem('garam-demo');drafts.clear();resetState();}
+  if(reset){sessionStorage.removeItem('garam-demo');drafts.clear();celebrations.clear();resetState();}
   token='';
   if(endpoint!='/api'){
     let saved;
