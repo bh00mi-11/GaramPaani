@@ -154,3 +154,11 @@ From the repository root, after running the tests:
 python scripts/package_release.py --api-url https://r5xgnu7uag.execute-api.ap-south-1.amazonaws.com
 ```
 This creates validated `dist/lambda-room.zip` and `dist/frontend-room.zip` without altering the source configuration. Deploy the Lambda ZIP to the existing engine first, wait for a successful function update, then deploy the frontend ZIP to the existing Amplify preview branch. Verify the new room endpoints and both modes in fresh synthetic sessions. The old deployed preview does not prove these new changes have been deployed.
+
+### Winter morning experience
+
+The student dashboard has a CSS-only sunrise, a steaming mug and a warm campus palette. Proposed and confirmed bookings are visibly distinct; the capacity timeline displays the current plan's allocated and unallocated positions (not live equipment status). A short confetti animation appears only for a newly published student allocation observed during the current browser session, never for a draft, a waitlist, or repeated role switches. Reduced-motion preferences disable the animations.
+
+Wardens can use Morning Replay to toggle between the actual server-provided baseline and exact optimiser results in both individual and room modes. The comparison reuses the same input capacity; labels identify greedy repair when applicable. It hides when a comparable baseline is missing (e.g. recovery). Replay is a read-only comparison, not a claim to animate the solver's internal steps. No external animation dependencies or extra AWS services are required.
+
+Release checks: run the existing 25 Python tests and the updated UI smoke harness (`python -m garam_pani.local` and, in a separate terminal, `node tests/ui_smoke.cjs`). The smoke harness exercises replay, capacity timeline and the confirmation-only confetti trigger in addition to the existing functional flows. Full visual browser validation remains a separate release check. Package both Lambda and frontend using the release command above; deploy the backend before the frontend if upgrading an older release.
