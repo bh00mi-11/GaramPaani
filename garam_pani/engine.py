@@ -274,10 +274,19 @@ def _report(slots, reqs, mutable, locked, remaining, eligible, assignment, *, ex
     }
 
 
-def solve(plan: dict) -> dict:
+def solve(plan: dict, *, consented_new=None) -> dict:
     slots, reqs, mutable, locked, remaining, eligible = _prepare(plan)
+    if consented_new is not None:
+        # During recovery, all existing bookings are locked; unconfirmed
+        # replacement offers cannot become published bookings.
+        eligible = {rid: choices if rid in consented_new else [] for rid, choices in eligible.items()}
     # Stable input-independent tie traversal for otherwise equal choices.
     mutable = sorted(mutable, key=lambda r: r["id"])
+    # Rotate deterministic traversal only among equal-cost choices. The
+    # objective (coverage, stability, deprivation, preference) is unchanged.
+    if mutable:
+        offset = _integer(plan.get("rotation", 0), "rotation", 0, 1000000) % len(mutable)
+        mutable = mutable[offset:] + mutable[:offset]
     n, s = len(mutable), len(slots)
     rank = {slot["id"]: i for i, slot in enumerate(slots)}
     weights = _weights(n, s)
@@ -381,3 +390,4 @@ def alternatives(plan: dict, student_id: str, *, max_steps: int = 4) -> list[dic
         if options:
             return sorted(options, key=lambda x: (-x["gain"], x["movements"], x["start"]))
     return []
+
