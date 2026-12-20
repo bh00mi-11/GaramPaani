@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f8f6ef">
+  <meta name="theme-color" content="#f7f3e9">
   <title>Garam Pani | Campus hostel roster</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -29,15 +29,15 @@
     <p id="notice" role="status" aria-live="polite" class="notice">Loading synthetic demo…</p>
 
     <section id="studentHome" hidden>
-      <div class="student-intro"><div><p class="eyebrow" id="studentContext">BLOCK A · BOYS’ HOSTEL</p><h1 id="greeting">Good morning, Aadi.</h1><p class="muted">Check your hot-water time before heading to class.</p></div><span class="demo-tag">Student demo</span></div>
+      <div class="student-intro"><div><p class="eyebrow" id="studentContext">BLOCK A · BOYS’ HOSTEL</p><h1 id="greeting">Good morning, Aadi.</h1><p class="muted">Check your hot-water time before heading to class.</p></div><div class="morning-scene" aria-hidden="true"><span class="scene-sun"></span><span class="scene-hill"></span><span class="scene-hill scene-hill-back"></span><span class="scene-building"><i></i><i></i><i></i><i></i></span><span class="scene-mug"><i class="steam"></i><i class="steam"></i><i class="steam"></i></span></div></div>
       <div class="student-layout">
         <div class="student-main">
-          <div class="panel student-card"><div class="panel-head"><h2>Your morning slot</h2><span id="studentPlanState" class="pill">Proposed</span></div><div id="studentStatus"></div></div>
+          <div class="panel student-card"><div class="panel-head"><h2>Your morning slot</h2><span id="studentPlanState" class="pill">Proposed</span></div><div id="studentStatus"></div><div id="confetti" class="confetti" aria-hidden="true"></div></div>
           <section class="panel availability"><div class="panel-head"><div><h2>Your availability</h2><p class="muted">The time you can use hot water.</p></div></div><form id="availabilityForm"><label>Available from<input id="studentStart" type="time" required></label><label>Available until<input id="studentEnd" type="time" required></label><button class="secondary" type="submit">Update & preview</button></form><p class="muted compact">Changes are proposals until the warden publishes a roster.</p></section>
         </div>
         <aside class="student-side">
           <section class="panel student-profile"><div class="profile-row"><span id="avatar" class="avatar" aria-hidden="true">A</span><div><strong id="profileName">Aadi</strong><small id="profileHostel">Boys’ Hostel · Block A</small></div></div><label class="select-label">Preview resident<select id="studentPicker"></select></label><p class="muted">Sample residents only; not a student login.</p></section>
-          <section class="panel"><h2>Morning service</h2><div id="studentHours" class="service-hours"></div><div class="mini-line"><span>Recent waitlists</span><strong id="studentHistory">0 / 7 days</strong></div><p class="muted">Automatically counted from the previous seven completed demo days.</p></section>
+          <section class="panel"><h2>Morning service</h2><div id="studentHours" class="service-hours"></div><div id="studentTimeline" class="student-timeline" aria-label="Planned capacity by time"></div><p class="muted compact timeline-legend"><span class="legend-used"></span> Allocated <span class="legend-open"></span> Unallocated capacity</p><div class="mini-line"><span>Recent waitlists</span><strong id="studentHistory">0 / 7 days</strong></div><p class="muted">Automatically counted from the previous seven completed demo days.</p></section>
         </aside>
       </div>
     </section>
@@ -48,6 +48,7 @@
       <section class="intro"><div><p class="eyebrow" id="wardenContext">WARDEN · BLOCK A</p><h1 id="wardenTitle">Boys’ Hostel roster</h1><p class="muted">Manage this hostel’s requests and service capacity. Other hostel schedules remain independent.</p></div><div class="actions"><button id="reload" class="secondary">Load sample inputs</button><button id="preview" class="primary">Optimise roster</button></div></section>
       <section class="metrics" id="metrics" aria-label="Allocation outcomes"></section>
       <section class="review-strip" aria-label="Roster review" id="reviewStrip"><div id="impactSummary"></div><details id="verificationPanel"><summary id="verificationTitle">Verification pending</summary><div id="verificationChecks"></div></details></section>
+      <section class="panel replay-panel" id="individualReplay"><div class="panel-head"><div><h2>Morning replay</h2><p class="muted">Compare the same requests and capacity, before and after optimisation.</p></div><button id="replayStudent" class="secondary" type="button">Show optimised</button></div><div id="studentReplayResults" class="replay-results" aria-live="polite"></div></section>
       <div class="columns">
         <section class="panel roster"><div class="panel-head"><div><h2>Morning allocation</h2><p class="muted">15-minute service positions</p></div><span class="pill" id="planState">Preview</span></div><div id="roster"></div><div class="panel-foot"><button id="approve" class="primary">Approve & publish</button><button id="exam" class="secondary">Simulate exam change</button></div></section>
         <section class="panel"><div class="panel-head"><div><h2>Why the waitlist?</h2><p class="muted">Where availability and capacity conflict</p></div></div><div id="bottlenecks"></div><h3>Recommended next steps</h3><div id="recommendations"></div><h3>Explore capacity</h3><p class="muted compact">Compare one extra service position in each period; only apply after physical capacity is confirmed.</p><div id="advisor"><button id="analyze" class="secondary">Compare capacity changes</button></div></section>
@@ -72,6 +73,7 @@
         <div class="notice">Separate what-if scenario, not an additional live roster. One room of 3 consumes 3 simultaneous service positions. Use only when all roommates confirm a common window.</div>
         <div id="roomMetrics" class="metrics"></div>
         <div class="review-strip"><div id="roomImpact"></div><details id="roomVerification"><summary id="roomVerificationTitle">Verification pending</summary><div id="roomChecks"></div></details></div>
+        <section class="panel replay-panel" id="roomReplay"><div class="panel-head"><div><h2>Morning replay</h2><p class="muted">Compare whole-room groups using the same capacity and availability.</p></div><button id="replayRoom" class="secondary" type="button">Show optimised</button></div><div id="roomReplayResults" class="replay-results" aria-live="polite"></div></section>
         <div class="columns">
           <section class="panel"><div class="panel-head"><div><h2>Room allocation</h2><p class="muted">Capacity is people per 15 minutes, not room count.</p></div><span class="pill" id="roomState">Draft</span></div><div id="roomSlots"></div></section>
           <section class="panel"><h2>Whole-room waitlist</h2><div id="roomWaitlist"></div><h3>Allocation policy</h3><p class="muted">Maximise residents first, minimise changes to saved room bookings second, then allocate more rooms. Equal choices use a deterministic order. Room mode has no daily fairness history or attendance recovery.</p></section>
