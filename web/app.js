@@ -29,6 +29,7 @@ async function run(action){
 function renderControls(){
   const view=!!plan;
   $('studentHome').hidden=!view||role!=='student';
+  $('guideWarden').textContent=role==='warden'?'See student view':'See warden dashboard';$('guideWarden').disabled=busy||!view;
   $('workspace').hidden=!view||role!=='warden';
   for(const [id,value] of [['studentTab','student'],['wardenTab','warden']]){
     $(id).classList.toggle('active',role===value);$(id).setAttribute('aria-pressed',String(role===value));$(id).disabled=busy;
@@ -41,7 +42,7 @@ function renderControls(){
   const frozen=Object.keys(dayState.released||{}).length>0;
   $('preview').disabled=busy||!view||frozen;
   $('reload').disabled=busy||frozen||dayState.day>1;
-  $('approve').disabled=busy||dirty||!preview||!!preview?.published;
+  $('approve').disabled=busy||dirty||!preview||!!preview?.published||preview?.verification?.passed!==true;
   $('exam').disabled=busy||frozen||!published||dirty||!preview?.published||!plan?.slots.length;
   $('planState').textContent=dirty?'Inputs changed':preview?.published?'Published · v'+version:'Draft preview';
   $('studentPlanState').textContent=$('planState').textContent;
@@ -59,7 +60,7 @@ async function loadDemo(reset=false){
   hostel=d.hostel;version=d.current.version;published=d.current.result;dayState=d.current;recovery=null;
   plan=structuredClone(!reset&&d.current.plan?d.current.plan:d.plan);
   selectedId=hostel.student.id;
-  preview=!reset&&published?{result:published,baseline:d.current.baseline||null,published:true}:null;
+  preview=!reset&&published?{result:published,baseline:d.current.baseline||null,verification:d.current.verification,recommendations:d.current.recommendations,published:true}:null;
   dirty=!preview;advisor=null;suggestions=null;render();
   $('connectionState').textContent='· Connected';
   if(!preview)await optimise();
@@ -88,7 +89,8 @@ function render(){
   $('wardenContext').textContent='WARDEN · '+hostel.block.toUpperCase()+' · DAY '+(dayState.day||1);
   $('wardenTitle').textContent=hostel.name+' roster';
   $('studentContext').textContent=hostel.block.toUpperCase()+' · '+hostel.name.toUpperCase()+' · DAY '+(dayState.day||1);
-  $('metrics').innerHTML=[['Residents served',r?r.served+' / '+r.total:'—','Optimised coverage'],['First-come baseline',r&&preview?.baseline?preview.baseline.served+' / '+r.total:'—',published?'Greedy repair baseline':'Earliest compatible booking'],['Waitlisted',r?r.waitlisted:'—','Unmatched requests'],['Moved bookings',r?r.movements:'—','Previously assigned residents']].map(([label,val,sub])=>'<div class="metric"><div class="label">'+label+'</div><strong>'+esc(val)+'</strong><small>'+sub+'</small></div>').join('');
+  $('metrics').innerHTML=[['Residents allocated',r?r.served+' / '+r.total:'—','Feasible bookings, not attendance'],['First-come baseline',r&&preview?.baseline?preview.baseline.served+' / '+r.total:'—',plan.requests.some(x=>x.previous!=null)?'Greedy repair baseline':'Earliest compatible booking'],['Waitlisted',r?r.waitlisted:'—','Unmatched requests'],['Moved bookings',r?r.movements:'—','Previously assigned residents']].map(([label,val,sub])=>'<div class="metric"><div class="label">'+label+'</div><strong>'+esc(val)+'</strong><small>'+sub+'</small></div>').join('');
+  renderReview(r);
   $('roster').innerHTML=plan.slots.map((s,i)=>{
     const people=r?Object.entries(r.assignments).filter(([,v])=>v===s.id).map(([k])=>k):[];
     const open=s.closed?0:Math.max(0,s.capacity-people.length);
@@ -103,6 +105,44 @@ function render(){
   $('requestRows').innerHTML=plan.requests.map((x,i)=>'<tr><td><strong>'+esc(nameOf(x.id))+'</strong>'+(nameOf(x.id)!==x.id?' <span class="muted">('+esc(x.id)+')</span>':'')+'</td><td><input aria-label="'+esc(x.id)+' start" type="time" data-row="'+i+'" data-field="start" value="'+time(x.start)+'"></td><td><input aria-label="'+esc(x.id)+' end" type="time" data-row="'+i+'" data-field="end" value="'+time(x.end)+'"></td><td><strong>'+esc(x.history||0)+'</strong></td><td><button data-remove="'+i+'" class="delete" aria-label="Remove '+esc(x.id)+'">Remove</button></td></tr>').join('');
   renderDaily();renderControls();
 }
+
+function renderReview(result){
+  const baseline=preview?.baseline, cert=preview?.verification;
+  const gain=result&&baseline?result.served-baseline.served:null;
+  $('impactSummary').innerHTML=result?'<strong>'+ (gain===null?'Roster outcome':gain>0?'+'+gain+' more residents allocated':gain===0?'Same coverage as baseline':esc(gain)+' allocations vs baseline')+'</strong><small>'+ (baseline?'Compared with first-compatible '+(plan.requests.some(x=>x.previous!=null)?'greedy repair':'booking order')+'.':'Current recovery roster; no like-for-like FCFS comparison.')+'</small>':'<strong>Review new inputs</strong><small>Optimise to compare coverage and verify the roster.</small>';
+  $('verificationTitle').textContent=!dirty&&cert?.passed?'✓ '+cert.checks.length+' checks passed':dirty?'Verification pending':'Legacy roster · not certified';
+  $('verificationPanel').classList.toggle('verified',!dirty&&cert?.passed===true);
+  $('verificationChecks').innerHTML=!dirty&&cert?.passed?cert.checks.map(c=>'<div>✓ '+esc(c.label)+'</div>').join('')+'<small>Independent constraint checks; not an optimality or physical-capacity certificate.</small>':'<small>New drafts are independently checked on the server; publishing reruns the checks.</small>';
+  const rec=preview?.recommendations;
+  if(!result){$('recommendations').innerHTML='<p class="muted">Optimise to see measured interventions.</p>';return;}
+  if(rec?.status==='all_allocated'){$('recommendations').innerHTML='<div class="clear">All requests can be allocated. No extra capacity needed.</div>';return;}
+  if(rec?.status==='recovery'){$('recommendations').innerHTML='<p class="muted">Recovery is active. Record releases or close the day; protected bookings stay fixed.</p>';return;}
+  if(!rec){$('recommendations').innerHTML='<p class="muted">Run a fresh optimisation for recommendations.</p>';return;}
+  $('recommendations').innerHTML=rec.options.map((o,i)=>o.kind==='capacity'?
+    '<div class="recommend"><div><strong>Add 1 service position · '+esc(slotLabel(o.slot_id))+'</strong><span class="gain">+'+o.gain+' allocated</span></div><p>'+o.movements+' existing draft bookings moved in this simulation. Confirm physical capacity before changing the plan.</p><label><input type="checkbox" data-cap-consent="'+i+'"> Capacity confirmed by warden</label><button class="secondary" data-rec-cap="'+i+'" data-disabled="true">Preview capacity change</button></div>':
+    '<div class="recommend"><div><strong>Ask '+esc(nameOf(o.student_id))+' to extend availability</strong><span class="gain">+'+o.gain+' allocated</span></div><p>Proposed '+esc(time(o.start)+'–'+time(o.end))+' availability → '+esc(slotLabel(o.slot_id))+' booking. '+o.movements+' moves, no extra capacity.</p><button class="secondary" data-rec-student="'+i+'">Review in student view</button></div>').join('')+
+    (rec.options.length?'<p class="muted compact">Each option is tested separately against this roster; gains are not additive. No change is applied automatically.</p>':'<p class="muted">No gain found in the tested one-position or up-to-30-minute extension scenarios. Review constraints manually.</p>');
+}
+$('recommendations').addEventListener('change',e=>{
+  const i=e.target.dataset.capConsent;if(i===undefined)return;
+  const button=$('recommendations').querySelector('[data-rec-cap="'+i+'"]');
+  button.dataset.disabled=String(!e.target.checked);button.disabled=busy||!e.target.checked;
+});
+$('recommendations').addEventListener('click',e=>{
+  if(e.target.dataset.recCap!==undefined)run(async()=>{
+    const i=e.target.dataset.recCap,o=preview.recommendations.options[+i];
+    if(!$('recommendations').querySelector('[data-cap-consent="'+i+'"]').checked)return;
+    plan.slots.find(s=>s.id===o.slot_id).capacity+=o.added;markDirty();await optimise();
+  });
+  if(e.target.dataset.recStudent!==undefined)run(async()=>{
+    const o=preview.recommendations.options[+e.target.dataset.recStudent];
+    selectedId=o.student_id;role='student';$('studentPicker').value=selectedId;
+    const data=await api('/rosters/alternatives','POST',{...payload(),student_id:selectedId});
+    suggestions={id:selectedId,options:data.options};renderStudent();renderControls();notice('Student must accept a proposed extension before warden approval.');
+  });
+});
+$('guideWarden').addEventListener('click',()=>{role=role==='warden'?'student':'warden';renderControls();});
+
 function renderStudent(){
   const id=selectedId, req=plan.requests.find(x=>x.id===id), r=dirty?null:preview?.result, name=id?nameOf(id):'student';
   $('greeting').textContent='Good morning, '+name+'.';
@@ -142,7 +182,7 @@ $('preview').addEventListener('click',()=>run(optimise));
 $('approve').addEventListener('click',()=>run(async()=>{
   if(dirty||!preview||preview.published)return;
   const data=await api('/rosters/approve','POST',payload());
-  dayState=data;recovery=null;version=data.version;published=data.result;plan=data.plan;preview={result:data.result,baseline:data.baseline||preview.baseline,published:true};dirty=false;advisor=null;suggestions=null;render();notice(hostel.name+' · Roster v'+version+' published.');
+  dayState=data;recovery=null;version=data.version;published=data.result;plan=data.plan;preview={result:data.result,baseline:data.baseline||preview.baseline,verification:data.verification,recommendations:data.recommendations,published:true};dirty=false;advisor=null;suggestions=null;render();notice(hostel.name+' · Roster v'+version+' published.');
 }));
 $('exam').addEventListener('click',()=>run(async()=>{
   const s=plan.slots[0],last=plan.slots.at(-1);
@@ -183,11 +223,11 @@ function renderDaily(){
   if(dayState.clock && minutes($('releaseTime').value)<dayState.clock)$('releaseTime').value=time(Math.min(dayState.clock,1439));
   $('releaseReview').hidden=!recovery;
   if(recovery){
-    $('releaseReview').innerHTML='<div class="warning"><strong>'+recovery.offers.length+' replacement offer(s)</strong><p>Existing bookings remain unchanged.</p>'+recovery.offers.map((o,i)=>'<p><label><input type="checkbox" data-offer="'+i+'"> '+esc(nameOf(o.student_id))+' · '+esc(slotLabel(o.slot_id))+' (consent received)</label></p>').join('')+'<label><input type="checkbox" id="releaseConsent"> Confirm release. Unchecked offers remain waitlisted.</label> <button id="confirmRelease" class="primary">Publish recovery</button></div>';
+    $('releaseReview').innerHTML='<div class="warning"><strong>'+recovery.offers.length+' replacement offer(s)</strong><p>Existing bookings remain unchanged. Consent is verified again before publication.</p>'+recovery.offers.map((o,i)=>'<p><label><input type="checkbox" data-offer="'+i+'"> '+esc(nameOf(o.student_id))+' · '+esc(slotLabel(o.slot_id))+' (consent received)</label></p>').join('')+'<label><input type="checkbox" id="releaseConsent"> Confirm release. Unchecked offers remain waitlisted.</label> <button id="confirmRelease" class="primary">Publish recovery</button></div>';
     $('releaseConsent').addEventListener('change',renderControls);
     $('confirmRelease').addEventListener('click',()=>run(async()=>{
       const r=await api('/rosters/release-confirm','POST',{...recovery.input,confirmed:true,accepted_offers:[...$('releaseReview').querySelectorAll('[data-offer]:checked')].map(el=>recovery.offers[Number(el.dataset.offer)])});
-      dayState=r;recovery=null;$('closeConfirmed').checked=false;version=r.version;published=r.result;plan=r.plan;preview={result:r.result,baseline:r.baseline,published:true};dirty=false;advisor=null;suggestions=null;render();notice('Release recorded. Recovery published; existing bookings preserved.');
+      dayState=r;recovery=null;$('closeConfirmed').checked=false;version=r.version;published=r.result;plan=r.plan;preview={result:r.result,baseline:r.baseline,verification:r.verification,recommendations:r.recommendations,published:true};dirty=false;advisor=null;suggestions=null;render();notice('Release recorded. Recovery published; existing bookings preserved.');
     }));
   }
 }
