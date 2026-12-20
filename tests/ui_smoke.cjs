@@ -13,14 +13,25 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 
 class Element {
   constructor(id) {
-    this.id = id; this.value = ''; this.innerHTML = ''; this.textContent = '';
+    this.id = id; this.value = ''; this.innerHTML = ''; this.textContent = ''; this.checked = false;
     this.hidden = false; this.disabled = false; this.dataset = {};
     this.listeners = {}; this.attrs = {}; this.classList = {toggle() {}};
   }
+  set innerHTML(value) {
+    this._html=value;
+    if(this.id==='releaseReview' && value){
+      for(const id of ['confirmRelease','releaseConsent']) {
+        if(value.includes('id="'+id+'"'))elems[id]=new Element(id);
+        else delete elems[id];
+      }
+      this.children=[...value.matchAll(/data-offer="(\d+)"/g)].map(m=>{const e=new Element('offer'+m[1]);e.dataset.offer=m[1];return e;});
+    }
+  }
+  get innerHTML(){return this._html;}
   addEventListener(name, fn) { this.listeners[name] = fn; }
   setAttribute(name, value) { this.attrs[name] = value; }
   querySelector() { return this.button ||= new Element('child'); }
-  querySelectorAll() { return this.children || []; }
+  querySelectorAll(selector) { return (this.children || []).filter(e=>!selector?.includes(':checked')||e.checked); }
   insertAdjacentHTML(_where, html) { this.innerHTML += html; }
   trigger(name, target = this) {
     const result = this.listeners[name]?.({target, preventDefault() {}});
@@ -35,7 +46,7 @@ elems.hostelSwitch.children = buttons;
 const requests = [];
 const context = vm.createContext({
   document: {
-    getElementById: id => { assert.ok(elems[id], 'Missing HTML id: '+id); return elems[id]; },
+    getElementById: id => { if(id==='confirmRelease'||id==='releaseConsent')return elems[id]||null; assert.ok(elems[id], 'Missing HTML id: '+id); return elems[id]; },
     querySelectorAll: () => [],
   },
   window: {GARAM_PANI_API_URL: '/api'},
@@ -89,5 +100,29 @@ async function click(id, target) { elems[id].trigger('click', target); await idl
   assert.equal(girls.result.assignments.E5,'S2');
   assert.equal(boys.result.assignments.F1,'S2');
   assert.ok(requests.every(url=>/^\/api\/hostels\/(boys|girls)\//.test(url)));
-  console.log('UI logic smoke passed: role switching, Aadi, Bhoomi, alternative, independent publications.');
+  await click('hostelSwitch',buttons[1]);
+  await click('wardenTab');
+  const released=Object.keys(girls.result.assignments).find(k=>girls.result.assignments[k]==='S1');
+  elems.releaseStudent.value=released;
+  elems.releaseReason.value='no_show';
+  elems.releaseTime.value='05:55';
+  elems.releaseForm.trigger('submit');await idle();
+  assert.match(elems.releaseReview.innerHTML,/1 replacement offer/);
+  elems.releaseReview.children[0].checked=true;
+  elems.releaseConsent.checked=true;
+  elems.releaseConsent.trigger('change');
+  await click('confirmRelease');
+  assert.match(elems.notice.textContent,/Recovery published/);
+  elems.closeConfirmed.checked=true;
+  elems.closeConfirmed.trigger('change');
+  await click('nextDay');
+  assert.equal(elems.dayBadge.textContent,'Day 2');
+  assert.match(elems.notice.textContent,/Fairness history updated/);
+  await click('approve');
+  const day2=await (await fetch(base+'/api/hostels/girls/rosters/current')).json();
+  assert.equal(day2.day,2);
+  assert.equal(day2.history.length,1);
+  assert.ok(!day2.history[0].missed.includes(released));
+  console.log('UI logic smoke passed: role switching, Aadi, Bhoomi, alternative, independent publications, no-show recovery and daily fairness.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
