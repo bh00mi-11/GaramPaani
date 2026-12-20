@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from .demo import HOSTELS, hostel_fixture
 from .verification import verify, VerificationError
 from .recommendations import recommend
+from .rooms import fixture as room_fixture, validate_rooms, solve_rooms, room_fcfs, verify_rooms
 from .engine import InputError, solve, fcfs, capacity_advisor, alternatives, with_previous, validate
 
 
@@ -191,6 +192,26 @@ def dispatch(method, path, body, headers, store, *, token=None):
         if len(parts) != 4 or parts[1] != "hostels" or parts[2] not in HOSTELS:
             return 404, {"error": "Select a valid hostel."}
         hostel_id, path = parts[2], "/" + parts[3]
+        # Alternative room-scenario records are isolated from the operational
+        # individual roster (including session namespaces and expiry).
+        if method == "GET" and path == "/rooms/demo":
+            return 200, {"plan": room_fixture(hostel_id), "current": store.read("rooms#" + hostel_id)}
+        if method == "POST" and path in {"/rooms/preview", "/rooms/save"}:
+            key = "rooms#" + hostel_id
+            current = store.read(key)
+            _check_version(body, current)
+            plan = validate_rooms(body.get("plan"))
+            previous = (current.get("result") or {}).get("assignments", {})
+            if any(rid not in {r["id"] for r in plan["rooms"]} for rid, sid in previous.items() if sid is not None):
+                raise InputError("Keep previously allocated rooms in the scenario; reset the public demo to start over.")
+            result = solve_rooms(plan, previous)
+            verification = verify_rooms(plan, result, previous)
+            record = {"version": current["version"], "plan": plan, "result": result,
+                      "baseline": room_fcfs(plan), "verification": verification}
+            if path == "/rooms/save":
+                record["version"] += 1
+                store.write(key, current["version"], record)
+            return 200, record
         if method == "GET" and path == "/demo":
             return 200, {"hostel": HOSTELS[hostel_id], "plan": hostel_fixture(hostel_id),
                          "synthetic": True, "current": store.read(hostel_id)}
