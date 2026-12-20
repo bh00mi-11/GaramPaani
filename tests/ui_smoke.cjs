@@ -130,6 +130,17 @@ async function click(id, target) { elems[id].trigger('click', target); await idl
   assert.equal(day2.day,2);
   assert.equal(day2.history.length,1);
   assert.ok(!day2.history[0].missed.includes(released));
-  console.log('UI logic smoke passed: role switching, Aadi, Bhoomi, alternative, independent publications, no-show recovery and daily fairness.');
+  await click('roomMode');
+  assert.match(elems.roomMetrics.innerHTML,/11 \/ 13/);
+  assert.match(elems.roomMetrics.innerHTML,/7 \/ 13/);
+  assert.match(elems.roomVerificationTitle.textContent,/4 checks passed/);
+  assert.match(elems.roomWaitlist.innerHTML,/R106/);
+  await click('roomSave');
+  assert.match(elems.roomState.textContent,/Saved · v1/);
+  await click('individualMode');
+  assert.equal(elems.individualWorkspace.hidden,false);
+  const stillDay2=await (await fetch(base+'/api/hostels/girls/rosters/current')).json();
+  assert.deepEqual(stillDay2,day2);
+  console.log('UI logic smoke passed: room allocation and isolated save; role switching, Aadi, Bhoomi, alternative, independent publications, no-show recovery and daily fairness.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
