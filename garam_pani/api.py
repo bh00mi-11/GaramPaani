@@ -12,6 +12,8 @@ import hashlib
 from datetime import datetime, timezone
 
 from .demo import HOSTELS, hostel_fixture
+from .verification import verify, VerificationError
+from .recommendations import recommend
 from .engine import InputError, solve, fcfs, capacity_advisor, alternatives, with_previous, validate
 
 
@@ -201,7 +203,7 @@ def dispatch(method, path, body, headers, store, *, token=None):
             else:
                 plan, result, offers = _recovery(body, current)
                 if path == "/rosters/release-preview":
-                    return 200, {"offers": offers, "result": result, "base_version": current["version"]}
+                    return 200, {"offers": offers, "result": result, "base_version": current["version"], "verification": verify(plan, result)}
                 accepted = body.get("accepted_offers")
                 if body.get("confirmed") is not True or not isinstance(accepted, list) or any(o not in offers for o in accepted) or len(accepted) != len({o["student_id"] for o in accepted}):
                     raise InputError("Confirm the release and select only consented replacement offers.")
@@ -213,13 +215,17 @@ def dispatch(method, path, body, headers, store, *, token=None):
                         r["previous"] = accepted_offer["slot_id"]
                         r["locked"] = True
                 result = solve(plan, consented_new=accepted_ids)
+                verification = verify(plan, result, previous=current["result"]["assignments"],
+                                      released=body["student_id"], accepted=accepted, clock=body["clock"])
                 result["recovery_note"] = "Only consented offers are published; other residents remain waitlisted."
                 meta = _metadata(current)
                 meta["released"][body["student_id"]] = {"reason": body["reason"], "clock": body["clock"]}
                 meta["clock"] = body["clock"]
                 record = {**meta, "version": current["version"] + 1, "plan": plan, "result": result,
                           "day_plan": current.get("day_plan", current["plan"]),
-                          "baseline": None, "approved_at": datetime.now(timezone.utc).isoformat()}
+                          "baseline": None, "verification": verification,
+                          "recommendations": {"status": "recovery", "options": []},
+                          "approved_at": datetime.now(timezone.utc).isoformat()}
             store.write(hostel_id, current["version"], record)
             return 200, record
         if method == "POST" and path in {
@@ -233,16 +239,22 @@ def dispatch(method, path, body, headers, store, *, token=None):
             if path == "/rosters/alternatives":
                 return 200, {"options": alternatives(plan, body.get("student_id"), max_steps=body.get("max_steps", 4))}
             result = solve(plan)
+            verification = verify(plan, result)
+            recommendations = recommend(plan, result, HOSTELS[hostel_id]["student"]["id"])
             if path in {"/rosters/generate", "/rosters/repair"}:
                 baseline = fcfs(plan, repair=bool(current["result"]))
-                return 200, {"base_version": current["version"], "plan": plan, "result": result, "baseline": baseline}
+                return 200, {"base_version": current["version"], "plan": plan, "result": result, "baseline": baseline,
+                             "verification": verification, "recommendations": recommendations}
             # Recompute server-side; do not trust client-provided assignments.
             record = {**_metadata(current), "version": current["version"] + 1, "plan": plan, "result": result,
                       "baseline": fcfs(plan, repair=bool(current["result"])),
+                      "verification": verification, "recommendations": recommendations,
                       "approved_at": datetime.now(timezone.utc).isoformat()}
             store.write(hostel_id, current["version"], record)
             return 200, record
         return 404, {"error": "Route not found."}
+    except VerificationError as exc:
+        return 422, {"error": str(exc)}
     except InputError as exc:
         return 400, {"error": str(exc)}
     except Conflict as exc:
